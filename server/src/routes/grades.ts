@@ -4,6 +4,7 @@ import { FIELDS } from '../lib/airtableFields';
 import { getFullSchedule } from '../lib/scheduleData';
 import { getTeacherTrackIds, getTeacherStudentIds, findTeacherIds, canSeeAllStudentTracks } from '../lib/teacherScope';
 import { requireAuth, requirePermission } from '../middleware/auth';
+import { getStudentLastDays, enrolledOn } from '../lib/studentDepartures';
 import { buildGradesSummary, buildGradesExcel, DEFAULT_PASS_SCORE } from '../lib/studentGradesReport';
 
 const router = Router();
@@ -75,8 +76,15 @@ router.get('/getTracks', requirePermission('grades'), async (req, res) => {
       visible = tracks.filter((t) => trackIds.has(t.id));
     }
 
-    const allStudents = await airtableFetch(TABLES.students);
-    const allGrades = await airtableFetch(TABLES.grades);
+    const [allStudentsRaw, allGrades, lastDays] = await Promise.all([
+      airtableFetch(TABLES.students),
+      airtableFetch(TABLES.grades),
+      getStudentLastDays(),
+    ]);
+    const today = new Date().toISOString().slice(0, 10);
+    const allStudents = canSeeAllStudentTracks(req.user!)
+      ? allStudentsRaw
+      : allStudentsRaw.filter((s) => enrolledOn(lastDays, s.id, today));
 
     const result = visible.map((t) => {
       const studentIds = getStudentIdsByTrack(t.id, allStudents);

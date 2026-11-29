@@ -108,9 +108,12 @@ export async function getTeacherStudentIds(teacherName: string): Promise<Set<str
   const trackIds = await getTeacherTrackIds(teacherName);
   if (trackIds.size === 0) return new Set();
 
-  const allStudents = await airtableFetch(TABLES.students);
+  const { getStudentLastDays, enrolledOn } = await import('./studentDepartures');
+  const [allStudents, lastDays] = await Promise.all([airtableFetch(TABLES.students), getStudentLastDays()]);
+  const today = new Date().toISOString().slice(0, 10);
   const studentIds = new Set<string>();
   for (const s of allStudents) {
+    if (!enrolledOn(lastDays, s.id, today)) continue; // הפסיקה ללמוד — המורה כבר לא רואה אותה (גם בציונים)
     const studentTracks: string[] = s.fields[FIELDS.students.track] || [];
     if (studentTracks.some((t) => trackIds.has(t))) studentIds.add(s.id);
   }
@@ -122,12 +125,16 @@ export async function getTeacherStudentIds(teacherName: string): Promise<Set<str
  * (למסך הניהול של ההערכה הכללית — אחרת זה 3 קריאות Airtable לכל מורה).
  */
 export async function teacherStudentResolver(): Promise<(userName: string) => Set<string>> {
-  const [allTeachers, lessons, allStudents, links] = await Promise.all([
+  const { getStudentLastDays, enrolledOn } = await import('./studentDepartures');
+  const [allTeachers, lessons, allStudentsRaw, links, lastDays] = await Promise.all([
     airtableFetch(TABLES.teachers),
     airtableFetch(TABLES.lessons),
     airtableFetch(TABLES.students),
     prisma.teacherLink.findMany({ select: { teacherId: true, userId: true } }).catch(() => []),
+    getStudentLastDays(),
   ]);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const allStudents = allStudentsRaw.filter((s) => enrolledOn(lastDays, s.id, todayStr));
   const users = links.length
     ? await prisma.user.findMany({ where: { id: { in: [...new Set(links.map((l) => l.userId))] } }, select: { id: true, name: true } })
     : [];
