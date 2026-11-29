@@ -13,6 +13,7 @@ import {
 } from '../lib/airtable';
 import { FIELDS } from '../lib/airtableFields';
 import { prisma } from '../lib/prisma';
+import { getStudentLastDays } from '../lib/studentDepartures';
 import { requireAuth, requireStudentFilesAccess } from '../middleware/auth';
 import { sheetRows, parseCsv } from './expenses';
 import { isGivenName } from '../lib/givenNames';
@@ -183,14 +184,15 @@ const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 router.get('/search', async (req, res) => {
   try {
     const q = norm(req.query.q);
-    const status = norm(req.query.status); // '' | פעילה | בוגרת
+    const status = norm(req.query.status); // '' | פעילה | בוגרת | הפסיקה ללמוד
     const gradFilter = normalizeSchoolYear(req.query.gradYear); // מחזור (שנת סיום)
     const yearFilter = normalizeSchoolYear(req.query.schoolYear); // למדה בשנה הזו
-    const [students, tracks, profiles, yearRows] = await Promise.all([
+    const [students, tracks, profiles, yearRows, lastDays] = await Promise.all([
       airtableFetch(TABLES.students),
       airtableFetch(TABLES.tracks),
       prisma.studentProfile.findMany(),
       prisma.studentYear.findMany({ select: { studentId: true, schoolYear: true } }),
+      getStudentLastDays(),
     ]);
     const yearsOf = new Map<string, Set<string>>();
     for (const y of yearRows) yearsOf.set(y.studentId, (yearsOf.get(y.studentId) || new Set()).add(y.schoolYear));
@@ -211,7 +213,9 @@ router.get('/search', async (req, res) => {
           idNumber: norm(s.fields['תעודת זהות']),
           year: norm(s.fields['שנה']),
           tracks: ((s.fields[FIELDS.students.track] as string[] | undefined) || []).map((id) => trackName.get(id) || '').filter(Boolean),
-          status: p?.status || 'פעילה',
+          // מי שסומנה "הפסיקה ללמוד" (בדוח נוכחות תלמידות) — לא פעילה. בוגרת נשארת בוגרת
+          status: p?.status === 'בוגרת' ? 'בוגרת' : lastDays.has(s.id) ? 'הפסיקה ללמוד' : p?.status || 'פעילה',
+          lastDay: lastDays.get(s.id) || '',
           gradYear: p?.gradYear || '',
           years: [...(yearsOf.get(s.id) || [])].sort(),
         };
@@ -337,6 +341,7 @@ router.get('/student/:id', async (req, res) => {
     const manualBalance = years.reduce((sum, y) => sum + Math.max(0, y.amountDue - y.amountPaid), 0);
     const liveBalance = [...liveByYear.values()].reduce((sum, y) => sum + y.balance, 0);
 
+    const lastDay = (await getStudentLastDays()).get(s.id);
     res.json({
       student: {
         id: s.id,
@@ -347,7 +352,8 @@ router.get('/student/:id', async (req, res) => {
         needsCompletion: norm(s.fields['צריך השלמה']) === 'Yes',
       },
       profile: {
-        status: profile?.status || 'פעילה',
+        status: profile?.status === 'בוגרת' ? 'בוגרת' : lastDay ? 'הפסיקה ללמוד' : profile?.status || 'פעילה',
+        lastDay: lastDay || '',
         gradYear: profile?.gradYear || '',
         notes: profile?.notes || '',
         birthDateHe: profile?.birthDateHe || '',

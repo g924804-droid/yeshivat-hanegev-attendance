@@ -11,6 +11,7 @@ type SearchResult = {
   year: string;
   tracks: string[];
   status: string;
+  lastDay?: string;
   gradYear: string;
 };
 
@@ -30,6 +31,7 @@ type StudentFile = {
   student: { id: string; name: string; fields: Record<string, string>; year: string; tracks: string[]; needsCompletion: boolean };
   profile: {
     status: string;
+    lastDay?: string;
     gradYear: string;
     notes: string;
     birthDateHe: string;
@@ -146,6 +148,7 @@ function StudentSearch() {
             <option value="">כולן</option>
             <option value="פעילה">תלמידות פעילות</option>
             <option value="בוגרת">בוגרות</option>
+            <option value="הפסיקה ללמוד">הפסיקו ללמוד</option>
           </select>
           <select className="input w-auto" value={gradYear} onChange={(e) => setGradYear(e.target.value)} title="מחזור — שנת הסיום">
             <option value="">כל המחזורים</option>
@@ -204,6 +207,10 @@ function StudentSearch() {
                       <td className="py-2 px-2">
                         {s.status === 'בוגרת' ? (
                           <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-xs">בוגרת {s.gradYear}</span>
+                        ) : s.status === 'הפסיקה ללמוד' ? (
+                          <span className="rounded-full bg-slate-200 text-slate-700 px-2 py-0.5 text-xs">
+                            הפסיקה ללמוד{s.lastDay ? ` (${s.lastDay.split('-').reverse().join('/')})` : ''}
+                          </span>
                         ) : (
                           <span className="rounded-full bg-green-100 text-green-800 px-2 py-0.5 text-xs">פעילה</span>
                         )}
@@ -852,7 +859,16 @@ function StudentFileView({ id }: { id: string }) {
 
       {/* סיכום עליון */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-        <SummaryTile label="סטטוס" value={isAlumni ? `בוגרת${profile.gradYear ? ` ${profile.gradYear}` : ''}` : 'תלמידה פעילה'} />
+        <SummaryTile
+          label="סטטוס"
+          value={
+            isAlumni
+              ? `בוגרת${profile.gradYear ? ` ${profile.gradYear}` : ''}`
+              : profile.status === 'הפסיקה ללמוד'
+              ? `הפסיקה ללמוד${profile.lastDay ? ` (יום אחרון ${profile.lastDay.split('-').reverse().join('/')})` : ''}`
+              : 'תלמידה פעילה'
+          }
+        />
         <SummaryTile label="ת.ז." value={f['תעודת זהות'] || '—'} />
         <SummaryTile label="חוב כספי" value={money(data.totals.balance)} alert={data.totals.balance > 0} />
         <SummaryTile label="חובות לימודיים פתוחים" value={String(data.totals.openDebts)} alert={data.totals.openDebts > 0} />
@@ -1430,6 +1446,7 @@ function EditPersonalModal({ data, onClose, onSaved }: { data: StudentFile; onCl
           <select className="input w-auto" value={profile.status} onChange={(e) => setProfile({ ...profile, status: e.target.value })}>
             <option value="פעילה">תלמידה פעילה</option>
             <option value="בוגרת">בוגרת</option>
+            {profile.status === 'הפסיקה ללמוד' && <option value="הפסיקה ללמוד">הפסיקה ללמוד (מסומן בדוח נוכחות תלמידות)</option>}
           </select>
         </label>
         <label className="text-sm flex items-center gap-2">
