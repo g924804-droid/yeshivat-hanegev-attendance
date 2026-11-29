@@ -586,3 +586,13 @@ model StudentReportNote {
   updatedBy String?
   updatedAt DateTime @updatedAt
 }
+
+// תלמידה שהפסיקה ללמוד — מהיום שאחרי lastDay היא לא מופיעה למורות בנוכחות ובהערכה,
+// אבל הנתונים שלה עד אז נשמרים ומופיעים בדוחות
+model StudentDeparture {
+  studentId   String   @id // מזהה התלמידה ב-Airtable
+  studentName String
+  lastDay     String // YYYY-MM-DD — יום הלימודים האחרון
+  updatedBy   String?
+  updatedAt   DateTime @updatedAt
+}

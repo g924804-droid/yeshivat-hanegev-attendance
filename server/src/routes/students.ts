@@ -1,3 +1,4 @@
+import { getStudentLastDays, enrolledOn } from '../lib/studentDepartures';
 import { Router, Request } from 'express';
 import {
   airtableFetch,
@@ -132,12 +133,14 @@ router.get('/getTracks', requirePermission('studentAttendance'), async (req, res
   try {
     const today = new Date().toISOString().slice(0, 10);
     // במקביל — כל טבלה ב-Airtable לוקחת 1–3 שניות, ובטור זה הצטבר למסך ריק ארוך
-    const [tracks, myTrackIds, allStudents, todaysAttendance] = await Promise.all([
+    const [tracks, myTrackIds, allStudentsRaw, todaysAttendance, lastDays] = await Promise.all([
       airtableFetch(TABLES.tracks),
       canSeeAllStudentTracks(req.user!) ? Promise.resolve(null) : getTeacherTrackIds(req.user!.name),
       airtableFetch(TABLES.students),
       airtableFetch(TABLES.attendance, { filterByFormula: dateEqualsFormula(FIELDS.attendance.date, today) }),
+      getStudentLastDays(),
     ]);
+    const allStudents = allStudentsRaw.filter((s) => enrolledOn(lastDays, s.id, today));
     const visible = myTrackIds ? tracks.filter((t) => myTrackIds.has(t.id)) : tracks;
 
     const result = visible.map((t) => {
@@ -169,7 +172,7 @@ router.get('/getStudentsByTrack', requirePermission('studentAttendance'), async 
     if (!trackId) return res.status(400).json({ error: 'חסר מזהה מסלול' });
 
     // במקביל — כל טבלה ב-Airtable לוקחת 1–3 שניות, ובטור זה הצטבר להמתנה של 10+ שניות
-    const [tracks, allStudentsRaw, trackLessons, myTeacherIds, dayAttendance, allGrades, hebrewDate] = await Promise.all([
+    const [tracks, allStudentsRaw, trackLessons, myTeacherIds, dayAttendance, allGrades, hebrewDate, lastDays] = await Promise.all([
       airtableFetch(TABLES.tracks),
       airtableFetch(TABLES.students),
       getTrackLessonsForDate(trackId, date),
@@ -177,11 +180,13 @@ router.get('/getStudentsByTrack', requirePermission('studentAttendance'), async 
       airtableFetch(TABLES.attendance, { filterByFormula: dateEqualsFormula(FIELDS.attendance.date, date) }),
       airtableFetch(TABLES.grades),
       getHebrewDateLabel(date).catch(() => ''),
+      getStudentLastDays(),
     ]);
     const track = tracks.find((t) => t.id === trackId);
     if (!track) return res.status(404).json({ error: 'מסלול לא נמצא' });
 
-    const studentIds = getStudentIdsByTrack(trackId, allStudentsRaw);
+    // תלמידה שהפסיקה ללמוד לא מופיעה בתאריכים שאחרי יום הלימודים האחרון שלה
+    const studentIds = getStudentIdsByTrack(trackId, allStudentsRaw).filter((id) => enrolledOn(lastDays, id, date));
     const allStudents = allStudentsRaw.filter((s) => studentIds.includes(s.id));
 
     const todaysLessons = myTeacherIds
@@ -343,8 +348,8 @@ router.post('/bulkMarkAttendance', requirePermission('studentAttendance'), async
     if (isFutureDate(date)) return res.status(400).json({ error: FUTURE_DATE_ERROR });
     const markStatus = status || 'נוכחת';
 
-    const allStudentsRaw = await airtableFetch(TABLES.students);
-    const studentIds = getStudentIdsByTrack(trackId, allStudentsRaw);
+    const [allStudentsRaw, lastDays] = await Promise.all([airtableFetch(TABLES.students), getStudentLastDays()]);
+    const studentIds = getStudentIdsByTrack(trackId, allStudentsRaw).filter((id) => enrolledOn(lastDays, id, date));
     if (!studentIds.length) return res.json({ success: true, marked: 0 });
 
     const dayAttendance = await airtableFetch(TABLES.attendance, {
@@ -417,6 +422,43 @@ router.get('/exportAttendanceExcel', requirePermission('studentAttendance'), asy
     res.send(buffer);
   } catch (err: any) {
     res.status(err.status || 500).json({ error: err.message || 'שגיאה בייצוא לאקסל' });
+  }
+});
+
+/** תלמידות שהפסיקו ללמוד (יום לימודים אחרון), ומי רשאית לעדכן */
+router.get('/departures', requirePermission('studentAttendance'), async (req, res) => {
+  try {
+    const rows = await prisma.studentDeparture.findMany();
+    res.json({
+      departures: Object.fromEntries(rows.map((r) => [r.studentId, r.lastDay])),
+      canEdit: canSeeAllStudentTracks(req.user!),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בטעינת הנתונים' });
+  }
+});
+
+/** סימון תלמידה שהפסיקה ללמוד (lastDay ריק = חזרה ללמוד) */
+router.put('/departure', requirePermission('studentAttendance'), async (req, res) => {
+  try {
+    if (!canSeeAllStudentTracks(req.user!)) return res.status(403).json({ error: 'אין הרשאה' });
+    const studentId = String(req.body.studentId || '');
+    const studentName = String(req.body.studentName || '').trim();
+    const lastDay = String(req.body.lastDay || '');
+    if (!studentId) return res.status(400).json({ error: 'חסרה תלמידה' });
+    if (!lastDay) {
+      await prisma.studentDeparture.deleteMany({ where: { studentId } });
+      return res.json({ success: true });
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(lastDay)) return res.status(400).json({ error: 'תאריך לא תקין' });
+    await prisma.studentDeparture.upsert({
+      where: { studentId },
+      create: { studentId, studentName, lastDay, updatedBy: req.user!.name },
+      update: { lastDay, ...(studentName ? { studentName } : {}), updatedBy: req.user!.name },
+    });
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בשמירה' });
   }
 });
 

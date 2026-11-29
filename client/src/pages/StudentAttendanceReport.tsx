@@ -24,6 +24,7 @@ type StudentSummary = Counts & {
   overLimit: boolean;
   unidentifiedDays: number;
   events: AbsenceEvent[];
+  lastDay?: string;
 };
 type Summary = {
   from: string;
@@ -117,6 +118,32 @@ export function StudentAttendanceReport() {
       })
       .catch(() => {});
   }, []);
+  // תלמידות שהפסיקו ללמוד — יום הלימודים האחרון
+  const [departures, setDepartures] = useState<Record<string, string>>({});
+  const [canEditDepartures, setCanEditDepartures] = useState(false);
+  useEffect(() => {
+    api
+      .get<{ departures: Record<string, string>; canEdit: boolean }>('/students/departures')
+      .then((r) => {
+        setDepartures(r.departures);
+        setCanEditDepartures(r.canEdit);
+      })
+      .catch(() => {});
+  }, []);
+  async function saveDeparture(id: string, studentName: string, lastDay: string) {
+    try {
+      await api.put('/students/departure', { studentId: id, studentName, lastDay });
+      setDepartures((p) => {
+        const n = { ...p };
+        if (lastDay) n[id] = lastDay;
+        else delete n[id];
+        return n;
+      });
+    } catch (err: any) {
+      alert(err.message || 'לא נשמר');
+    }
+  }
+  const heDate = (d: string) => d.split('-').reverse().join('/');
   async function saveStudentNote(id: string) {
     const text = (noteDrafts[id] || '').trim();
     if (text === (studentNotes[id] || '')) return;
@@ -232,7 +259,7 @@ export function StudentAttendanceReport() {
           <h2>דוח נוכחות — ${esc(s.name)}</h2>
           <div class="meta">תקופה: ${esc(summary.fromHeb)} – ${esc(summary.toHeb)}${
             summary.trackName ? ` · מסלול: ${esc(summary.trackName)}` : s.tracks.length ? ` · ${esc(s.tracks.join(', '))}` : ''
-          }<br>הופק ב${esc(today)}</div>
+          }${s.lastDay ? `<br>למדה בסמינר עד ${esc(s.lastDay.split('-').reverse().join('/'))}` : ''}<br>הופק ב${esc(today)}</div>
           ${verdict}
           ${
             lessonRows
@@ -402,6 +429,9 @@ export function StudentAttendanceReport() {
                               ✎ יש הערה
                             </span>
                           )}
+                          {departures[s.id] && (
+                            <span className="mr-1.5 badge bg-slate-200 text-slate-700 text-xs">הפסיקה ללמוד ({heDate(departures[s.id])})</span>
+                          )}
                         </div>
                         <div className="text-xs text-slate-400">{s.tracks.join(' · ')}</div>
                       </td>
@@ -437,6 +467,32 @@ export function StudentAttendanceReport() {
                     {openId === s.id && (
                       <tr className="border-b bg-slate-50">
                         <td colSpan={9} className="p-3 text-right">
+                          {canEditDepartures && (
+                            <div className="flex flex-wrap items-center gap-2 text-sm mb-3" onClick={(e) => e.stopPropagation()}>
+                              <span className="font-semibold text-navy">הפסיקה ללמוד — יום לימודים אחרון:</span>
+                              <input
+                                type="date"
+                                className="input w-auto py-1 bg-white"
+                                value={departures[s.id] || ''}
+                                onChange={(e) => e.target.value && saveDeparture(s.id, s.name, e.target.value)}
+                              />
+                              {departures[s.id] ? (
+                                <>
+                                  <span className="text-xs text-slate-500">
+                                    מ-{heDate(departures[s.id])} והלאה היא לא מופיעה למורות. הנוכחות עד אז נשמרת בדוחות
+                                  </span>
+                                  <button
+                                    className="text-xs text-red-600 hover:underline"
+                                    onClick={() => confirm(`להחזיר את ${s.name} לרשימות המורות?`) && saveDeparture(s.id, s.name, '')}
+                                  >
+                                    ביטול (חזרה ללמוד)
+                                  </button>
+                                </>
+                              ) : (
+                                <span className="text-xs text-slate-500">ריק = לומדת. אחרי התאריך שייבחר היא לא תופיע למורות</span>
+                              )}
+                            </div>
+                          )}
                           <label className="block text-sm mb-3">
                             <span className="font-semibold text-navy">הערה לתלמידה</span>
                             <span className="text-xs text-slate-500"> — תופיע בדוח המודפס שלה ובאקסל. נשמרת אוטומטית כשיוצאים מהתיבה</span>

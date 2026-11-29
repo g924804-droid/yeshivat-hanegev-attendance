@@ -175,12 +175,16 @@ export type LessonGroup = {
  */
 export async function teacherLessonGroupsResolver(activeFrom?: string): Promise<(userName: string) => LessonGroup[]> {
   const { getFullSchedule } = await import('./scheduleData');
-  const [allTeachers, schedule, allStudents, links] = await Promise.all([
+  const { getStudentLastDays, enrolledOn } = await import('./studentDepartures');
+  const [allTeachers, schedule, allStudentsRaw, links, lastDays] = await Promise.all([
     airtableFetch(TABLES.teachers),
     getFullSchedule(),
     airtableFetch(TABLES.students),
     prisma.teacherLink.findMany({ select: { teacherId: true, userId: true } }).catch(() => []),
+    getStudentLastDays(),
   ]);
+  const today = new Date().toISOString().slice(0, 10);
+  const allStudents = allStudentsRaw.filter((s) => enrolledOn(lastDays, s.id, today));
   const users = links.length
     ? await prisma.user.findMany({ where: { id: { in: [...new Set(links.map((l) => l.userId))] } }, select: { id: true, name: true } })
     : [];

@@ -5,6 +5,7 @@ import { getFullSchedule, ParsedLesson } from './scheduleData';
 import { hebrewDate } from './hebrewDate';
 import { familyFirstName } from './studentName';
 import { recordPeriod } from './lessonPeriods';
+import { getStudentLastDays, enrolledOn } from './studentDepartures';
 
 /** אחוז ההיעדרויות המקסימלי המותר בכל שיעור (חיסורים, ואיחורים אם נספרים). */
 export const ABSENCE_LIMIT_PCT = 20;
@@ -29,6 +30,8 @@ export type StudentSummary = Counts & {
   /** ימים עם רישומים ישנים שלא שויכו לשיעור — לא נכללים בחישוב */
   unidentifiedDays: number;
   events: AbsenceEvent[];
+  /** יום הלימודים האחרון, אם הפסיקה ללמוד */
+  lastDay?: string;
 };
 
 export type AttendanceSummary = {
@@ -99,12 +102,13 @@ export async function buildAttendanceSummary(opts: {
   lateCounts: boolean;
 }): Promise<AttendanceSummary> {
   const { from, to, trackId, lateCounts } = opts;
-  const [studentsRaw, attendanceRaw, schedule] = await Promise.all([
+  const [studentsRaw, attendanceRaw, schedule, lastDays] = await Promise.all([
     airtableFetch(TABLES.students),
     airtableFetch(TABLES.attendance, {
       filterByFormula: `AND({${FIELDS.attendance.date}}, NOT(IS_BEFORE({${FIELDS.attendance.date}}, "${from}")), NOT(IS_AFTER({${FIELDS.attendance.date}}, "${to}")))`,
     }),
     getFullSchedule(),
+    getStudentLastDays(),
   ]);
 
   const trackNameById = new Map(schedule.tracks.map((t) => [t.id, String(t.name || '').trim()]));
@@ -132,6 +136,7 @@ export async function buildAttendanceSummary(opts: {
     const status = rec.fields[FIELDS.attendance.status];
     if (!studentId || !status) continue;
     const date: string = rec.fields[FIELDS.attendance.date];
+    if (!enrolledOn(lastDays, studentId, date)) continue; // אחרי שהפסיקה ללמוד — לא נספר
     const lesson = lessonById.get((rec.fields[FIELDS.attendance.lesson] || [])[0]);
     if (!lesson) {
       if (!trackId) unidentified.set(studentId, (unidentified.get(studentId) || new Set()).add(date));
@@ -163,7 +168,10 @@ export async function buildAttendanceSummary(opts: {
 
   // התלמידות בדוח: מי שיש לה רישומים בטווח, וגם תלמידות המסלול שנבחר (כדי שגם בלי רישומים יופיעו)
   const ids = new Set([...records.map((r) => r.studentId), ...unidentified.keys()]);
-  if (trackId) studentsRaw.filter((s) => studentTracks(s.id).includes(trackId)).forEach((s) => ids.add(s.id));
+  if (trackId)
+    studentsRaw
+      .filter((s) => studentTracks(s.id).includes(trackId) && enrolledOn(lastDays, s.id, from))
+      .forEach((s) => ids.add(s.id));
 
   const students: StudentSummary[] = Array.from(ids).map((id) => {
     const s = studentById.get(id);
@@ -198,6 +206,7 @@ export async function buildAttendanceSummary(opts: {
       lessons,
       overLimit: lessons.some((l) => l.over),
       unidentifiedDays: unidentified.get(id)?.size || 0,
+      lastDay: lastDays.get(id),
       events: mine
         .filter((r) => r.status === 'Absent' || r.status === 'Late')
         .map((r) => ({
