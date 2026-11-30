@@ -103,9 +103,27 @@ router.post('/importFromAirtable', requireAdmin, async (req, res) => {
   }
 });
 
+/** בדיקת ת.ז. ישראלית (ספרת ביקורת) */
+function validIsraeliId(raw: string): boolean {
+  if (!/^\d{5,9}$/.test(raw)) return false;
+  const id = raw.padStart(9, '0');
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    let d = Number(id[i]) * ((i % 2) + 1);
+    if (d > 9) d -= 9;
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
 router.put('/updateMyProfile', async (req, res) => {
   try {
-    const { idNumber, dailyTravelCost, monthlyBusPass } = req.body;
+    const { dailyTravelCost, monthlyBusPass } = req.body;
+    let idNumber = req.body.idNumber;
+    if (idNumber !== undefined) {
+      idNumber = String(idNumber || '').replace(/\D/g, '');
+      if (!validIsraeliId(idNumber)) return res.status(400).json({ error: 'מספר תעודת זהות לא תקין — יש לבדוק שוב (9 ספרות כולל ספרת ביקורת)' });
+    }
     const employee = await prisma.user.update({
       where: { id: req.user!.id },
       data: { idNumber, dailyTravelCost, monthlyBusPass },

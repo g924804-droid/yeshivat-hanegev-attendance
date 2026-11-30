@@ -242,6 +242,7 @@ export function CertificatesPage() {
                 <div className="font-medium">{e.name}</div>
                 <div className={`text-xs ${e.id === empId ? 'text-slate-200' : 'text-slate-500'}`}>
                   {[e.role, e.department].filter(Boolean).join(' · ')}
+                  {!e.idNumber && <span className={e.id === empId ? 'text-amber-200' : 'text-amber-700'}> · חסרה ת.ז.</span>}
                 </div>
               </button>
             ))}
@@ -350,6 +351,8 @@ export function CertificatesPage() {
         </div>
       </div>
 
+      <MissingIds employees={employees} />
+
       <div className="card mt-4 space-y-2">
         <div className="font-bold text-navy">נייר רשמי וחתימה</div>
         <div className="flex flex-wrap items-start gap-6 text-sm">
@@ -410,5 +413,37 @@ export function CertificatesPage() {
         )}
       </div>
     </Layout>
+  );
+}
+
+/** מי עוד לא מילאה ת.ז. (כל עובדת שנכנסת לנוכחות מתבקשת למלא) */
+function MissingIds({ employees }: { employees: Employee[] }) {
+  const [open, setOpen] = useState(false);
+  if (!employees.length) return null;
+  const missing = employees.filter((e) => !(e.idNumber || '').trim());
+  return (
+    <div className="card mt-4 space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="font-bold text-navy">תעודות זהות</span>
+        <span className="text-sm">
+          מילאו: <b className="text-green-700">{employees.length - missing.length}</b> · חסר: <b className="text-amber-700">{missing.length}</b> מתוך {employees.length} עובדים פעילים
+        </span>
+        {missing.length > 0 && (
+          <button className="text-sm text-sky-700 hover:underline" onClick={() => setOpen(!open)}>
+            {open ? 'הסתרה' : 'מי חסרה?'}
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-slate-500">כל עובד/ת בלי ת.ז. מתבקש/ת למלא אותה בחלון שנפתח במסך הנוכחות, ואי אפשר להמשיך בלי זה.</p>
+      {open && (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-1 text-sm">
+          {missing.map((e) => (
+            <div key={e.id} className="rounded border px-2 py-1">
+              {e.name} <span className="text-xs text-slate-500">{e.department || ''}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

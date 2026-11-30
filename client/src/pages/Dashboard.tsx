@@ -444,6 +444,7 @@ export function Dashboard() {
       </div>
 
       <ProfileCard />
+      <IdNumberPrompt />
       <ReceiptsCard />
 
       {showAbsence && (
@@ -780,6 +781,50 @@ export function SickNoteUpload({
         )}
       </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+/** חובה: מי שאין לה ת.ז. במערכת — חלון שלא נסגר עד שממלאים (בקשת ההנהלה, לאישורי העסקה ועוד) */
+function IdNumberPrompt() {
+  const { user, refresh } = useAuth();
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  if (!user || (user.idNumber || '').trim()) return null;
+  async function save() {
+    setError('');
+    setSaving(true);
+    try {
+      await api.put('/employees/updateMyProfile', { idNumber: value });
+      await refresh();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 space-y-4 text-right">
+        <h2 className="text-lg font-bold text-navy">נא למלא מספר תעודת זהות</h2>
+        <p className="text-sm text-slate-600">
+          ההנהלה מבקשת מכל העובדים למלא את מספר תעודת הזהות במערכת (לאישורי העסקה ולתלושים). ממלאים פעם אחת בלבד.
+        </p>
+        <input
+          className="input text-lg tracking-widest text-center"
+          inputMode="numeric"
+          placeholder="9 ספרות"
+          value={value}
+          onChange={(e) => setValue(e.target.value.replace(/\D/g, '').slice(0, 9))}
+          onKeyDown={(e) => e.key === 'Enter' && value.length >= 5 && save()}
+          autoFocus
+        />
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        <button className="btn-primary w-full" disabled={value.length < 5 || saving} onClick={save}>
+          {saving ? 'שומר...' : 'שמירה'}
+        </button>
+      </div>
     </div>
   );
 }
