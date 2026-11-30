@@ -28,6 +28,7 @@ import studentFilesRoutes from './routes/studentFiles';
 import accessRoutes from './routes/access';
 import lateCompletionRoutes from './routes/lateCompletion';
 import evaluationsRoutes from './routes/evaluations';
+import certificatesRoutes from './routes/certificates';
 import { evaluationConfirmHandler } from './lib/evaluationEmail';
 import { warmAirtableCache } from './lib/airtable';
 
@@ -60,6 +61,7 @@ app.use('/api/studentFiles', studentFilesRoutes);
 app.use('/api/access', accessRoutes);
 app.use('/api/lateCompletion', lateCompletionRoutes);
 app.use('/api/evaluations', evaluationsRoutes);
+app.use('/api/certificates', certificatesRoutes);
 // "קראתי את המייל" — קישור אישי חתום מהמייל, בלי כניסה למערכת
 app.get('/api/evaluationConfirm', evaluationConfirmHandler);
 

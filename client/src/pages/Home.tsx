@@ -13,6 +13,7 @@ import {
   FolderSearch,
   BarChart3,
   PenLine,
+  Award,
 } from 'lucide-react';
 import { useAuth } from '../lib/permissions';
 import { api } from '../lib/api';
@@ -105,6 +106,12 @@ export function Home() {
       icon: Receipt,
       label: 'פנקס הוצאות',
       show: !!user.permissions.expenses,
+    },
+    {
+      to: '/certificates',
+      icon: Award,
+      label: 'אישורים לעובדים',
+      show: isAdmin,
     },
     {
       to: '/contracts',

@@ -25,6 +25,7 @@ model User {
   idNumber            String?
   travelExpenses      Float?
   employmentType      String? // שעתי | חודשי | נגד קבלה
+  employmentStart     String? // YYYY-MM-DD — תחילת עבודה (לאישור ותק)
   dailyRequiredHours  Float    @default(8)
   trackLessons        Boolean  @default(false)
   dailyTravelCost     Float?
@@ -595,4 +596,25 @@ model StudentDeparture {
   lastDay     String // YYYY-MM-DD — יום הלימודים האחרון
   updatedBy   String?
   updatedAt   DateTime @updatedAt
+}
+
+// אישורים שהופקו לעובדים (אישור העסקה / ותק / כללי) — יומן, ואפשר להדפיס שוב
+model EmployeeCertificate {
+  id           String   @id @default(cuid())
+  employeeId   String
+  employeeName String
+  kind         String
+  title        String   @default("")
+  text         String
+  issuedBy     String
+  createdAt    DateTime @default(now())
+}
+
+// נייר רשמי וחתימה לאישורים — נשמרים במסד הנתונים (לא בקוד, שהוא ציבורי)
+// key: "header-01", "header-02"... (חלקי הכותרת מלמעלה למטה) או "signature"
+model CertificateAsset {
+  key       String   @id
+  data      Bytes
+  mime      String
+  updatedAt DateTime @updatedAt
 }
