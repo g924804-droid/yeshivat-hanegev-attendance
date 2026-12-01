@@ -10,6 +10,8 @@ import {
   isEvaluationAdmin,
   evaluationGroupsResolver,
   isEvaluationRequired,
+  nameKey,
+  aliasIdsOf,
   teacherLessonGroups,
   uniqueStudents,
 } from '../lib/evaluations';
@@ -39,7 +41,10 @@ router.get('/status', async (req, res) => {
     // required — האם המשתמשת המחוברת חייבת (גם עובדת שמלמדת ונבחרה במייל, לא רק תפקיד "מורה")
     const required = !!month && (await isEvaluationRequired(req.user!));
     // needsAck — עוד לא אישרה שקראה את ההודעה (נפתח לה חלון בדף הבית)
-    const acked = required ? await prisma.evaluationAck.findUnique({ where: { month_userId: { month: month!, userId: req.user!.id } } }) : null;
+    // אישור קריאה גם דרך רשומה כפולה שלה (למשל מהמייל שנשלח לרשומה הוותיקה)
+    const acked = required
+      ? await prisma.evaluationAck.findFirst({ where: { month: month!, userId: { in: await aliasIdsOf(req.user!) } } })
+      : null;
     res.json({ month, required, needsAck: required && !acked, isAdmin: isEvaluationAdmin(req.user!) });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'שגיאה' });
@@ -131,19 +136,38 @@ async function adminData(month: string) {
     prisma.studentEvaluation.findMany({ where: { month }, orderBy: [{ teacherName: 'asc' }, { studentName: 'asc' }] }),
     evaluationGroupsResolver(month),
   ]);
+  // רשומות כפולות של אותה עובדת — ההערכות ואישור הקריאה נספרים גם מהרשומה השנייה
+  const allUsers = await prisma.user.findMany({ select: { id: true, name: true } });
+  const aliasesOf = (t: { id: string; name: string }) => {
+    const key = nameKey(t.name);
+    return new Set([t.id, ...(key ? allUsers.filter((u) => nameKey(u.name) === key).map((u) => u.id) : [])]);
+  };
   const groupsOf = new Map<string, LessonGroup[]>();
   const rows = teachers
     .map((t) => {
       const groups = resolve(t.name);
       groupsOf.set(t.id, groups);
       const ids = uniqueStudents(groups);
-      const done = evaluations.filter((e) => e.teacherId === t.id && ids.has(e.studentId)).length;
-      return { id: t.id, name: t.name, department: t.department, total: ids.size, done, ackAt: ackAt.get(t.id) || null, ackVia: ackVia.get(t.id) || null };
+      const aliases = aliasesOf(t);
+      const done = new Set(evaluations.filter((e) => aliases.has(e.teacherId) && ids.has(e.studentId)).map((e) => e.studentId)).size;
+      const ackId = [...aliases].find((id) => ackAt.has(id));
+      return {
+        id: t.id,
+        name: t.name,
+        department: t.department,
+        total: ids.size,
+        done,
+        ackAt: (ackId && ackAt.get(ackId)) || null,
+        ackVia: (ackId && ackVia.get(ackId)) || null,
+        exempt: [...aliases].some((id) => exempt.has(id)),
+      };
     })
-    .filter((t) => t.total > 0 && !exempt.has(t.id));
+    .filter((t) => t.total > 0 && !t.exempt)
+    .map(({ exempt: _x, ...t }) => t);
   // באילו שיעורים של המורה התלמידה נמצאת — לאקסל ולתצוגה
   const lessonsOf = (teacherId: string, studentId: string) => {
-    const gs = groupsOf.get(teacherId) || [];
+    const owner = groupsOf.has(teacherId) ? teacherId : rows.find((r) => aliasesOf(r).has(teacherId))?.id || teacherId;
+    const gs = groupsOf.get(owner) || resolve(evaluations.find((e) => e.teacherId === teacherId)?.teacherName || '');
     return gs.filter((g) => g.students.some((s) => s.id === studentId));
   };
   return {

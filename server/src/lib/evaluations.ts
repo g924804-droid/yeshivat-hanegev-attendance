@@ -35,11 +35,37 @@ export async function getEvaluationRequired(): Promise<Set<string> | null> {
   }
 }
 
-/** האם העובדת חייבת בהערכה: לפי רשימת המייל, ובלעדיה — כל מי שתפקידה "מורה" ולא הוצאה */
-export async function isEvaluationRequired(employee: { id: string; role: string }): Promise<boolean> {
-  const required = await getEvaluationRequired();
-  if (required) return required.has(employee.id);
-  return employee.role === 'מורה' && !(await getEvaluationExempt()).has(employee.id);
+/**
+ * מפתח שם להשוואה: בלי רווחים/סימנים מיותרים, יי→י, וו→ו, והמילים ממוינות — כך "חני עקיבא" ו"עקיבא חני"
+ * (או "אמרוסי תמר" / "תמר אמרוסי") נחשבות אותה עובדת. יש עובדות עם שתי רשומות במערכת (מהייבוא מ-Airtable),
+ * והמייל/הרשימה נקבעו על רשומה אחת בזמן שהיא נכנסת עם השנייה.
+ */
+export function nameKey(name: string): string {
+  return (name || '')
+    .replace(/[^\u05d0-\u05ea ]/g, '')
+    .replace(/יי/g, 'י')
+    .replace(/וו/g, 'ו')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .sort()
+    .join(' ');
+}
+
+/** כל מזהי הרשומות של אותה עובדת (אותו מפתח שם), כולל המזהה עצמו */
+export async function aliasIdsOf(employee: { id: string; name?: string }): Promise<string[]> {
+  const key = nameKey(employee.name || '');
+  if (!key) return [employee.id];
+  const users = await prisma.user.findMany({ select: { id: true, name: true } });
+  return [...new Set([employee.id, ...users.filter((u) => nameKey(u.name) === key).map((u) => u.id)])];
+}
+
+/** האם העובדת חייבת בהערכה: לפי רשימת המייל, ובלעדיה — כל מי שתפקידה "מורה" ולא הוצאה. גם לפי רשומה כפולה שלה */
+export async function isEvaluationRequired(employee: { id: string; role: string; name?: string }): Promise<boolean> {
+  const [required, exempt, aliases] = await Promise.all([getEvaluationRequired(), getEvaluationExempt(), aliasIdsOf(employee)]);
+  if (aliases.some((id) => exempt.has(id))) return false;
+  if (required) return aliases.some((id) => required.has(id));
+  return employee.role === 'מורה';
 }
 
 /**
