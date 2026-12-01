@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma';
 import { airtableFetch, TABLES } from '../lib/airtable';
 import { requireAuth, requireAdmin, requireAdminOrAttendanceManager } from '../middleware/auth';
 import { cleanEmail } from '../lib/email';
+import { nameKey } from '../lib/evaluations';
 
 /** ניקוי תווים נסתרים מכתובת המייל בשמירה (ראו cleanEmail) */
 const withCleanEmail = <T extends Record<string, any>>(data: T): T =>
@@ -85,12 +86,15 @@ router.post('/importFromAirtable', requireAdmin, async (req, res) => {
       found.set(name, { ...existing, email: existing.email || email });
     }
 
+    // השוואה לפי מפתח שם (סדר מילים, רווחים, יי/וו) — אחרת "תמר אמרוסי" נוצרת שוב ליד "אמרוסי תמר"
+    // והעובדת מתחילה להיכנס עם הרשומה החדשה והריקה (כך נוצרו כפילויות ב-26/11)
     const existingUsers = await prisma.user.findMany({ select: { name: true } });
-    const existingNames = new Set(existingUsers.map((u) => u.name.trim()));
+    const existingKeys = new Set(existingUsers.map((u) => nameKey(u.name)));
 
     const createdNames: string[] = [];
     for (const { name, email } of found.values()) {
-      if (existingNames.has(name)) continue;
+      if (existingKeys.has(nameKey(name))) continue;
+      existingKeys.add(nameKey(name));
       await prisma.user.create({
         data: { name, email, role: 'מורה', isActive: true, dailyRequiredHours: 8 },
       });
