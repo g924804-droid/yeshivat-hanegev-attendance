@@ -128,6 +128,7 @@ router.get('/me', enrichCurrentUser, (req, res) => {
     canManageAllStudentTracks,
     attendanceSnapshotAccess,
     studentFilesAccess,
+    viewDepartment,
   } = req.user;
   res.json({
     id,
@@ -143,6 +144,7 @@ router.get('/me', enrichCurrentUser, (req, res) => {
     canManageAllStudentTracks,
     attendanceSnapshotAccess,
     studentFilesAccess,
+    viewDepartment,
   });
 });
 

@@ -44,6 +44,8 @@ model User {
   canManageAllStudentTracks Boolean @default(false)
   // גישה ל"תמונת מצב נוכחות תלמידות" ולמייל השבועי שלה — רק למי שסומנה (גם מנהלת לא מקבלת אוטומטית)
   attendanceSnapshotAccess Boolean @default(false)
+  // צפייה בלבד בדוחות הנוכחות של עובדות ממחלקה אחת (למשל "סמינר מעלות") — ריק = אין
+  viewDepartment String?
   // גישה ל"תיק תלמידה" בלי הרשאת תשלומים (למשל חני קוזניץ). מי שיש לה גישה לתשלומים — רואה גם בלי זה
   studentFilesAccess Boolean @default(false)
   noMonthlyReminder   Boolean  @default(false) // לא לשלוח לה את מייל התזכורת החודשית

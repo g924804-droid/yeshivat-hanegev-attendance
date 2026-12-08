@@ -108,6 +108,7 @@ type Employee = {
   noMonthlyReminder: boolean;
   attendanceSnapshotAccess?: boolean;
   studentFilesAccess?: boolean;
+  viewDepartment?: string | null;
 };
 
 type ReceiptRow = {
@@ -1098,6 +1099,7 @@ function EditEmployeeModal({
     noMonthlyReminder: employee.noMonthlyReminder,
     attendanceSnapshotAccess: !!employee.attendanceSnapshotAccess,
     studentFilesAccess: !!employee.studentFilesAccess,
+    viewDepartment: employee.viewDepartment || '',
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1116,6 +1118,7 @@ function EditEmployeeModal({
         lastName: form.lastName.trim() || null,
         department: form.department || null,
         workArea: form.workArea || null,
+        viewDepartment: form.viewDepartment || null,
         idNumber: form.idNumber || null,
         employmentType: form.employmentType || null,
         dailyTravelCost: form.dailyTravelCost === '' ? null : Number(form.dailyTravelCost),
@@ -1270,6 +1273,16 @@ function EditEmployeeModal({
             onChange={(e) => setField('studentFilesAccess', e.target.checked)}
           />
           גישה ל"תיק תלמידה" (בלי גישה לתשלומים)
+        </label>
+        <label className="flex flex-wrap items-center gap-2 text-sm bg-sky-50 border border-sky-200 rounded-lg px-3 py-2">
+          צפייה בדוחות הנוכחות של עובדי מחלקה:
+          <select className="input w-auto py-1" value={form.viewDepartment} onChange={(e) => setField('viewDepartment', e.target.value)}>
+            <option value="">— אין —</option>
+            {['סמינר מאיר', 'סמינר מעלות', 'ישיבה קטנה', 'ישיבה גדולה', 'תיכון', 'ניהול'].map((d) => (
+              <option key={d}>{d}</option>
+            ))}
+          </select>
+          <span className="text-xs text-slate-500">צפייה בלבד, רק בעובדים של המחלקה הזו</span>
         </label>
         <label className="flex items-center gap-2 text-sm cursor-pointer bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
           <input

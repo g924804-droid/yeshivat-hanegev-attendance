@@ -25,6 +25,7 @@ export type CurrentUser = {
   canManageAllStudentTracks: boolean;
   attendanceSnapshotAccess?: boolean;
   studentFilesAccess?: boolean;
+  viewDepartment?: string | null;
 };
 
 type AuthContextValue = {

@@ -29,6 +29,7 @@ import { StudentFilesPage } from './pages/StudentFilesPage';
 import { AttendanceSnapshotPage } from './pages/AttendanceSnapshotPage';
 import { EvaluationsPage } from './pages/EvaluationsPage';
 import { CertificatesPage } from './pages/CertificatesPage';
+import { DeptReportsPage } from './pages/DeptReportsPage';
 
 /**
  * זו אפליקציית דף-יחיד (SPA): מעבר בין דפים בתוך האתר לא טוען שום דבר מחדש מהשרת, אז
@@ -204,6 +205,7 @@ function AppRoutes() {
               />
               <Route path="/evaluations" element={<EvaluationsPage />} />
               <Route path="/certificates" element={<CertificatesPage />} />
+              <Route path="/dept-reports" element={<DeptReportsPage />} />
               <Route
                 path="/grades/report"
                 element={

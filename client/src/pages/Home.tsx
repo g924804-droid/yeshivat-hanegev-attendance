@@ -108,6 +108,12 @@ export function Home() {
       show: !!user.permissions.expenses,
     },
     {
+      to: '/dept-reports',
+      icon: BarChart3,
+      label: `דוחות נוכחות — ${user.viewDepartment || ''}`,
+      show: !!user.viewDepartment,
+    },
+    {
       to: '/certificates',
       icon: Award,
       label: 'אישורים לעובדים',
