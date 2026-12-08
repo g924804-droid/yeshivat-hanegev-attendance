@@ -33,7 +33,21 @@ const EMPTY = {
   travel: 'כחוק',
   approver: 'מיכל פיננהנדלר',
   extraNotes: '',
+  // עובד כללי
+  template: 'teacher',
+  endDate: '',
+  duties: '',
+  payBasis: 'משכורת חודשית',
+  salary: '',
+  workDays: '',
+  dailyHours: '',
+  restDay: 'שבת',
+  pensionBody: '',
+  pensionEmployee: '',
+  pensionEmployer: '',
+  pensionStart: '',
 };
+const PAY_BASIS = ['משכורת חודשית', 'שכר שעה', 'שכר יום', 'שכר שבוע', 'אחר'];
 
 /** יצירת "הודעה בדבר תנאי עבודה" מהתבנית — ממלאים רק את הפרטים המשתנים, והחוזה נשלח לעובדת לחתימה. */
 export function TemplateContractModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
@@ -61,13 +75,21 @@ export function TemplateContractModal({ onClose, onSaved }: { onClose: () => voi
       employeeName: e.name,
       idNumber: e.idNumber || '',
       role: f.role || (e.workArea ? `מורה ל${e.workArea}` : ''),
+      duties: f.duties || (f.template === 'general' && e.workArea ? e.workArea : ''),
       manager: f.manager || manager || '',
     }));
   }
 
+  const general = form.template === 'general';
   const missing = useMemo(() => {
     const m: string[] = [];
     if (!employeeId) m.push('עובדת');
+    if (form.template === 'general') {
+      if (!form.duties.trim()) m.push('תפקידים');
+      if (!form.manager.trim()) m.push('ממונה ישיר');
+      if (!(Number(form.salary) > 0)) m.push('סכום השכר');
+      return m;
+    }
     if (!form.role.trim()) m.push('תפקיד');
     if (!form.manager.trim()) m.push('ממונה ישיר');
     if (!(Number(form.hourlyRate) > 0)) m.push(form.payType === 'global' ? 'שכר חודשי' : 'תעריף לשעה');
@@ -119,6 +141,19 @@ export function TemplateContractModal({ onClose, onSaved }: { onClose: () => voi
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
       <div className="bg-white rounded-2xl p-6 w-full max-w-lg space-y-3 max-h-[92vh] overflow-y-auto">
         <h3 className="font-bold text-navy text-lg">חוזה מתבנית — הודעה בדבר תנאי עבודה</h3>
+        <div className="flex rounded-lg border overflow-hidden text-sm font-semibold">
+          {(['teacher', 'general'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => set('template', t)}
+              className={`flex-1 py-2 ${form.template === t ? 'bg-gold text-navy' : 'bg-white text-slate-600'}`}
+            >
+              {t === 'teacher' ? 'חוזה מורה' : 'חוזה עובד כללי'}
+            </button>
+          ))}
+        </div>
+        {!general && (
         <div className="flex rounded-lg border overflow-hidden text-sm">
           {(['hourly', 'global'] as const).map((t) => (
             <button
@@ -131,6 +166,7 @@ export function TemplateContractModal({ onClose, onSaved }: { onClose: () => voi
             </button>
           ))}
         </div>
+        )}
 
         <div>
           <label className="label">עובדת *</label>
@@ -159,6 +195,10 @@ export function TemplateContractModal({ onClose, onSaved }: { onClose: () => voi
           <input className="input" value={form.address} onChange={(e) => set('address', e.target.value)} />
         </div>
 
+        {general ? (
+          <GeneralFields form={form} set={set} />
+        ) : (
+        <>
         <div>
           <label className="label">תפקיד (מה היא עושה) *</label>
           <input className="input" value={form.role} onChange={(e) => set('role', e.target.value)} placeholder="למשל: מורה לאדריכלות" />
@@ -203,6 +243,8 @@ export function TemplateContractModal({ onClose, onSaved }: { onClose: () => voi
           <label className="label">הערות נוספות לחוזה (לא חובה — כל שורה סעיף)</label>
           <textarea className="input min-h-[60px]" value={form.extraNotes} onChange={(e) => set('extraNotes', e.target.value)} />
         </div>
+        </>
+        )}
 
         {error && <p className="text-sm text-red-600">{error}</p>}
         {missing.length > 0 && <p className="text-xs text-slate-500">חסר: {missing.join(', ')}</p>}
@@ -220,5 +262,71 @@ export function TemplateContractModal({ onClose, onSaved }: { onClose: () => voi
         </div>
       </div>
     </div>
+  );
+}
+
+/** שדות חוזה עובד כללי (ניקיון, אחזקה, משרד...) — לפי "הודעה לעובד" של ישיבת הנגב */
+function GeneralFields({ form, set }: { form: typeof EMPTY; set: (k: keyof typeof EMPTY, v: string) => void }) {
+  return (
+    <>
+      <div>
+        <label className="label">תאריך סיום החוזה (ריק = תקופה לא קצובה)</label>
+        <input type="date" className="input" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} />
+      </div>
+      <div>
+        <label className="label">תפקידיו העיקריים של העובד * (כל שורה סעיף)</label>
+        <textarea
+          className="input min-h-[60px]"
+          value={form.duties}
+          onChange={(e) => set('duties', e.target.value)}
+          placeholder="למשל: ניקיון של קומה ראשונה בתיכון"
+        />
+      </div>
+      <div>
+        <label className="label">ממונה ישיר *</label>
+        <input className="input" value={form.manager} onChange={(e) => set('manager', e.target.value)} placeholder="למשל: שלמה ממן" />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label">הבסיס לתשלום השכר</label>
+          <select className="input" value={form.payBasis} onChange={(e) => set('payBasis', e.target.value)}>
+            {PAY_BASIS.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label">שכר (₪ נטו כולל נסיעות) *</label>
+          <input className="input" inputMode="decimal" value={form.salary} onChange={(e) => set('salary', e.target.value)} />
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        <div>
+          <label className="label">ימי עבודה</label>
+          <input className="input" value={form.workDays} onChange={(e) => set('workDays', e.target.value)} placeholder="א'-ה'" />
+        </div>
+        <div>
+          <label className="label">שעות ביום</label>
+          <input className="input" value={form.dailyHours} onChange={(e) => set('dailyHours', e.target.value)} />
+        </div>
+        <div>
+          <label className="label">יום מנוחה</label>
+          <input className="input" value={form.restDay} onChange={(e) => set('restDay', e.target.value)} />
+        </div>
+      </div>
+      <div className="rounded-lg border p-2 space-y-2">
+        <div className="text-sm font-semibold text-navy">פנסיה (לא חובה)</div>
+        <div className="grid grid-cols-2 gap-2">
+          <input className="input" placeholder="הגוף המקבל ושם התוכנית" value={form.pensionBody} onChange={(e) => set('pensionBody', e.target.value)} />
+          <input type="date" className="input" title="תאריך תחילת התשלום" value={form.pensionStart} onChange={(e) => set('pensionStart', e.target.value)} />
+          <input className="input" placeholder="% הפרשת העובד" value={form.pensionEmployee} onChange={(e) => set('pensionEmployee', e.target.value)} />
+          <input className="input" placeholder="% הפרשת המעביד" value={form.pensionEmployer} onChange={(e) => set('pensionEmployer', e.target.value)} />
+        </div>
+      </div>
+      <div>
+        <label className="label">הערות נוספות לחוזה (לא חובה — כל שורה סעיף)</label>
+        <textarea className="input min-h-[50px]" value={form.extraNotes} onChange={(e) => set('extraNotes', e.target.value)} />
+      </div>
+    </>
   );
 }

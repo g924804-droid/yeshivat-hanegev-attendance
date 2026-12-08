@@ -4,6 +4,14 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireAdmin } from '../middleware/auth';
 import { htmlToPdfBuffer } from '../lib/pdf';
 import { hourlyContractHtml, parseHourlyContractData, HourlyContractData } from '../lib/contractTemplate';
+import { generalContractHtml, parseGeneralContractData, GeneralContractData } from '../lib/generalContractTemplate';
+
+/** שתי תבניות: מורה (שעתי/גלובלי) ועובד כללי — לפי השדה template */
+type AnyContractData = HourlyContractData | GeneralContractData;
+const parseContractData = (body: any): AnyContractData =>
+  body?.template === 'general' ? parseGeneralContractData(body) : parseHourlyContractData(body);
+const contractHtml = (d: AnyContractData, opts: { createdAt: Date; signature?: string | null; signedAt?: Date | null }) =>
+  (d as any).template === 'general' ? generalContractHtml(d as GeneralContractData, opts) : hourlyContractHtml(d as HourlyContractData, opts);
 
 const router = Router();
 router.use(requireAuth);
@@ -75,8 +83,8 @@ router.post('/uploadContract', requireAdmin, upload.single('contractFile'), asyn
 /** תצוגה מקדימה של חוזה מתבנית (PDF), בלי לשמור. */
 router.post('/templatePreview', requireAdmin, async (req, res) => {
   try {
-    const data = parseHourlyContractData(req.body);
-    const pdf = await htmlToPdfBuffer(hourlyContractHtml(data, { createdAt: new Date() }));
+    const data = parseContractData(req.body);
+    const pdf = await htmlToPdfBuffer(contractHtml(data, { createdAt: new Date() }));
     res.set('Content-Type', 'application/pdf');
     res.send(pdf);
   } catch (err: any) {
@@ -90,14 +98,21 @@ router.post('/createFromTemplate', requireAdmin, async (req, res) => {
     const { employeeId, title } = req.body as { employeeId?: string; title?: string };
     const employee = employeeId ? await prisma.user.findUnique({ where: { id: employeeId }, select: { id: true, idNumber: true } }) : null;
     if (!employee) return res.status(400).json({ error: 'יש לבחור עובדת' });
-    let data: HourlyContractData;
+    let data: AnyContractData;
     try {
-      data = parseHourlyContractData(req.body);
+      data = parseContractData(req.body);
     } catch (err: any) {
       return res.status(400).json({ error: err.message });
     }
     const createdAt = new Date();
-    const pdf = await htmlToPdfBuffer(hourlyContractHtml(data, { createdAt }));
+    const pdf = await htmlToPdfBuffer(contractHtml(data, { createdAt }));
+    const isGeneral = (data as any).template === 'general';
+    const amount = isGeneral ? (data as GeneralContractData).salary : (data as HourlyContractData).hourlyRate;
+    const amountUnit = isGeneral
+      ? ({ 'שכר שעה': 'לשעה', 'שכר יום': 'ליום', 'שכר שבוע': 'לשבוע' } as Record<string, string>)[(data as GeneralContractData).payBasis] || 'לחודש'
+      : (data as HourlyContractData).payType === 'global'
+      ? 'לחודש'
+      : 'לשעה';
     // ת"ז שהוקלדה בטופס נשמרת גם בכרטיס העובדת אם היה ריק
     if (data.idNumber && !employee.idNumber) {
       await prisma.user.update({ where: { id: employee.id }, data: { idNumber: data.idNumber } });
@@ -106,8 +121,8 @@ router.post('/createFromTemplate', requireAdmin, async (req, res) => {
       data: {
         title: title?.trim() || `הודעה בדבר תנאי עבודה — ${data.employeeName}`,
         employeeId: employee.id,
-        amount: data.hourlyRate,
-        amountUnit: data.payType === 'global' ? 'לחודש' : 'לשעה',
+        amount,
+        amountUnit,
         status: 'ממתין לחתימה',
         uploadedAt: createdAt,
         fileData: pdf,
@@ -150,7 +165,7 @@ router.post('/signContract', async (req, res) => {
     if (contract.templateData && signatureDataUrl) {
       try {
         fileData = await htmlToPdfBuffer(
-          hourlyContractHtml(contract.templateData as unknown as HourlyContractData, {
+          contractHtml(contract.templateData as unknown as AnyContractData, {
             createdAt: contract.uploadedAt,
             signature: signatureDataUrl,
             signedAt,
