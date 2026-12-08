@@ -248,7 +248,7 @@ export function Dashboard() {
 
       {monthLocked && (
         <div className="mb-4 text-sm bg-red-50 border-2 border-red-300 text-red-800 rounded-xl px-4 py-2 font-semibold">
-          🔒 החודש הזה ננעל ב-1 לחודש בשעה 12 בלילה (00:00) — לא ניתן עוד להוסיף או לשנות נוכחות, להגיש את הדוח או להעלות קבלות. לפתיחה יש לפנות לפנינה רוזנברג או לעדינה דראי.
+          🔒 החודש הזה ננעל בסוף ה-1 לחודש, בשעה 12 בלילה — לא ניתן עוד להוסיף או לשנות נוכחות, להגיש את הדוח או להעלות קבלות. לפתיחה יש לפנות לפנינה רוזנברג או לעדינה דראי.
           {!targetUserId && (
             <div className="mt-2">
               <button className="btn-primary py-1.5" onClick={() => setLateFor(month)}>

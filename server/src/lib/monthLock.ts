@@ -1,7 +1,7 @@
 import { prisma } from './prisma';
 
 /**
- * נעילת חודש: ב-1 לחודש בשעה 12 בלילה (00:00, מיד כשהחודש נגמר) החודש הקודם ננעל — עובדת לא יכולה עוד להוסיף/לשנות/למחוק ימי נוכחות,
+ * נעילת חודש: בסוף ה-1 לחודש (12 בלילה שבין ה-1 ל-2) החודש הקודם ננעל — עובדת לא יכולה עוד להוסיף/לשנות/למחוק ימי נוכחות,
  * להגיש דוח או להעלות קבלה עבורו. רק מנהלת (פנינה רוזנברג / עדינה דראי) יכולה לפתוח את החודש
  * לעובדת מסוימת (MonthUnlock), ומנהלת עצמה לא ננעלת.
  *
@@ -11,8 +11,8 @@ export const LOCK_FROM_MONTH = '2026-09';
 
 export const LOCK_MESSAGE_CONTACT = 'לפתיחה יש לפנות לפנינה רוזנברג או לעדינה דראי';
 
-/** השעה ב-1 לחודש שבה החודש הקודם ננעל (שעון ישראל). 0 = בחצות, מיד כשהחודש נגמר (בקשת ההנהלה, 12/2026; קודם היה 11:00) */
-export const LOCK_HOUR = 0;
+/** השעה ב-1 לחודש שבה החודש הקודם ננעל (שעון ישראל). 24 = כל ה-1 לחודש עוד פתוח, ננעל בחצות שבין ה-1 ל-2 (בקשת ההנהלה, 12/2026; קודם היה 11:00) */
+export const LOCK_HOUR = 24;
 
 /** החודש הנוכחי לפי שעון ישראל — YYYY-MM */
 export function currentMonthIL(): string {
@@ -58,5 +58,5 @@ export async function monthLockError(user: { role?: string | null } | undefined,
   if (canUnlockMonths(user)) return null;
   const month = String(monthOrDate || '').slice(0, 7);
   if (!(await isMonthLockedFor(employeeId, month))) return null;
-  return `חודש ${monthLabel(month)} ננעל ב-1 לחודש בשעה 12 בלילה (00:00) — לא ניתן עוד לשלוח נוכחות וקבלות עבורו. ${LOCK_MESSAGE_CONTACT}.`;
+  return `חודש ${monthLabel(month)} ננעל בסוף ה-1 לחודש, בשעה 12 בלילה — לא ניתן עוד לשלוח נוכחות וקבלות עבורו. ${LOCK_MESSAGE_CONTACT}.`;
 }
