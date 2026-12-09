@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { prisma } from '../lib/prisma';
+import { Prisma } from '@prisma/client';
 import { requireAuth, requireAdmin } from '../middleware/auth';
 import { htmlToPdfBuffer } from '../lib/pdf';
 import { hourlyContractHtml, parseHourlyContractData, HourlyContractData } from '../lib/contractTemplate';
@@ -111,6 +112,43 @@ router.post('/employerSignature', requireAdmin, upload.single('file'), async (re
     res.status(500).json({ error: err.message || 'שגיאה בשמירת החתימה' });
   }
 });
+/**
+ * הוספת חתימת המעביד לחוזים שכבר נוצרו מתבנית — גם שנחתמו (חתימת העובדת ותאריך החתימה נשמרים) וגם שממתינים.
+ * חוזה שהועלה כקובץ (לא מתבנית) לא משתנה — אין לנו את התבנית שלו.
+ */
+router.post('/applyEmployerSignature', requireAdmin, async (_req, res) => {
+  try {
+    const employerSig = await employerSignature();
+    if (!employerSig) return res.status(400).json({ error: 'קודם צריך להעלות את חתימת המעביד' });
+    const contracts = await prisma.contract.findMany({
+      where: { status: { not: 'בוטל' }, NOT: { templateData: { equals: Prisma.DbNull } } },
+      select: { id: true, status: true, templateData: true, uploadedAt: true, employeeSignature: true, signedAt: true },
+    });
+    let signed = 0, pending = 0;
+    const failed: string[] = [];
+    for (const c of contracts) {
+      try {
+        const fileData = await htmlToPdfBuffer(
+          contractHtml(c.templateData as unknown as AnyContractData, {
+            createdAt: c.uploadedAt,
+            employerSignature: employerSig,
+            ...(c.status === 'נחתם' ? { signature: c.employeeSignature, signedAt: c.signedAt } : {}),
+          })
+        );
+        await prisma.contract.update({ where: { id: c.id }, data: { fileData } });
+        if (c.status === 'נחתם') signed++;
+        else pending++;
+      } catch (err: any) {
+        failed.push(c.id);
+      }
+    }
+    const uploaded = await prisma.contract.count({ where: { status: { not: 'בוטל' }, templateData: { equals: Prisma.DbNull } } });
+    res.json({ success: true, signed, pending, failed: failed.length, uploadedFiles: uploaded });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בעדכון החוזים' });
+  }
+});
+
 router.delete('/employerSignature', requireAdmin, async (_req, res) => {
   await prisma.certificateAsset.deleteMany({ where: { key: EMPLOYER_SIG_KEY } });
   res.json({ success: true });

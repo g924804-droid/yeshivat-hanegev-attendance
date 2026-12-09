@@ -409,7 +409,39 @@ function EmployerSignatureBox() {
           </button>
         )}
       </div>
+      {sig && <ApplyToExisting />}
       {err && <p className="text-xs text-red-600">{err}</p>}
+    </div>
+  );
+}
+
+/** הוספת חתימת המעביד גם לחוזים שכבר נוצרו (שנחתמו ושממתינים) */
+function ApplyToExisting() {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  async function run() {
+    if (!confirm('להוסיף את חתימת המעביד לכל החוזים שנוצרו מתבנית — גם שנחתמו וגם שממתינים לחתימה?')) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      const r = await api.post<{ signed: number; pending: number; failed: number; uploadedFiles: number }>('/contracts/applyEmployerSignature');
+      setMsg(
+        `✓ נוספה ל-${r.signed} חוזים חתומים ול-${r.pending} שממתינים` +
+          (r.failed ? ` · ${r.failed} נכשלו — לנסות שוב` : '') +
+          (r.uploadedFiles ? ` · ${r.uploadedFiles} חוזים שהועלו כקובץ לא השתנו` : '')
+      );
+    } catch (e: any) {
+      setMsg(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="text-xs space-y-1">
+      <button type="button" className="btn-outline py-1 px-2 text-xs" disabled={busy} onClick={run}>
+        {busy ? 'מעדכן את החוזים...' : 'הוספת החתימה גם לחוזים שכבר נוצרו'}
+      </button>
+      {msg && <p className="text-slate-600">{msg}</p>}
     </div>
   );
 }
