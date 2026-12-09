@@ -85,7 +85,7 @@ async function getNewEmployeeContractFlags(
  * דוח PDF של עובד/ת אחת, כולל אישורי המחלה שהעלתה: תמונות מוטמעות בדוח עצמו, ואישורים
  * שהועלו כ-PDF מצורפים כעמודים נוספים מיד אחרי הדוח.
  */
-async function buildReportPdf(
+export async function buildReportPdf(
   employee: User,
   report: MonthlyReport,
   days: DayDetail[],

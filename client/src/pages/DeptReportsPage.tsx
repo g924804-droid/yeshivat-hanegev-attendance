@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ChevronDown, ChevronLeft } from 'lucide-react';
+import { CheckCircle, ChevronDown, ChevronLeft, FileText } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { api } from '../lib/api';
 
@@ -47,6 +47,34 @@ export function DeptReportsPage() {
       .catch((e) => setError(e.message));
   }, [month]);
 
+  const [busy, setBusy] = useState<string | null>(null);
+  async function openPdf(id: string) {
+    setError('');
+    const win = window.open('', '_blank');
+    try {
+      const res = await fetch(`/api/deptReports/pdf?employeeId=${id}&month=${month}`, { credentials: 'include' });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `שגיאה (${res.status})`);
+      const url = URL.createObjectURL(await res.blob());
+      if (win) win.location.href = url;
+      else window.open(url, '_blank');
+    } catch (e: any) {
+      win?.close();
+      setError(e.message);
+    }
+  }
+  async function approve(r: Row) {
+    if (!confirm(`לאשר את הדוח של ${r.name}?`)) return;
+    setBusy(r.id);
+    try {
+      await api.post('/deptReports/approve', { employeeId: r.id, month });
+      setData((d) => d && { ...d, employees: d.employees.map((e) => (e.id === r.id && e.report ? { ...e, report: { ...e.report, status: 'אושר' } } : e)) });
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function toggle(id: string) {
     if (openId === id) return setOpenId(null);
     setOpenId(id);
@@ -76,7 +104,7 @@ export function DeptReportsPage() {
             {rows.filter((r) => !r.report).length}
           </span>
         )}
-        <span className="text-xs text-slate-400 mr-auto">צפייה בלבד</span>
+        <span className="text-xs text-slate-400 mr-auto">צפייה, הדוח המלא ואישור דוחות שהוגשו</span>
       </div>
 
       <div className="card overflow-x-auto">
@@ -97,6 +125,7 @@ export function DeptReportsPage() {
                 <th>מחלה</th>
                 <th>חופשה</th>
                 <th>היעדרות</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -116,10 +145,26 @@ export function DeptReportsPage() {
                     <td>{r.report?.sickDays || ''}</td>
                     <td>{r.report?.vacationDays || ''}</td>
                     <td>{r.report?.absenceDays || ''}</td>
+                    <td className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      {r.report && (
+                        <button className="p-1.5 rounded-lg hover:bg-slate-200 text-navy" title="הדוח המלא (PDF)" onClick={() => openPdf(r.id)}>
+                          <FileText size={16} />
+                        </button>
+                      )}
+                      {r.report?.status === 'הוגש' && (
+                        <button
+                          className="btn-outline py-1 px-2 text-xs text-green-700 border-green-300 mr-1 inline-flex items-center gap-1"
+                          disabled={busy === r.id}
+                          onClick={() => approve(r)}
+                        >
+                          <CheckCircle size={14} /> אישור
+                        </button>
+                      )}
+                    </td>
                   </tr>
                   {openId === r.id && (
                     <tr className="bg-slate-50 border-b">
-                      <td colSpan={9} className="p-3">
+                      <td colSpan={10} className="p-3">
                         {detail[r.id] === 'loading' || !detail[r.id] ? (
                           <p className="text-slate-500 text-xs">טוען...</p>
                         ) : !(detail[r.id] as Day[]).length ? (

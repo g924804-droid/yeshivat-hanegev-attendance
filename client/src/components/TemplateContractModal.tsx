@@ -246,6 +246,8 @@ export function TemplateContractModal({ onClose, onSaved }: { onClose: () => voi
         </>
         )}
 
+        <EmployerSignatureBox />
+
         {error && <p className="text-sm text-red-600">{error}</p>}
         {missing.length > 0 && <p className="text-xs text-slate-500">חסר: {missing.join(', ')}</p>}
 
@@ -328,5 +330,86 @@ function GeneralFields({ form, set }: { form: typeof EMPTY; set: (k: keyof typeo
         <textarea className="input min-h-[50px]" value={form.extraNotes} onChange={(e) => set('extraNotes', e.target.value)} />
       </div>
     </>
+  );
+}
+
+/** חתימת המעביד שמוטבעת מראש בכל חוזה מתבנית */
+function EmployerSignatureBox() {
+  const [sig, setSig] = useState<string | null>(null);
+  const [certAvailable, setCertAvailable] = useState(false);
+  const [err, setErr] = useState('');
+  const load = () =>
+    api
+      .get<{ signature: string | null; certificateSignatureAvailable: boolean }>('/contracts/employerSignature')
+      .then((r) => {
+        setSig(r.signature);
+        setCertAvailable(r.certificateSignatureAvailable);
+      })
+      .catch(() => {});
+  useEffect(() => {
+    load();
+  }, []);
+  async function send(fd: FormData) {
+    setErr('');
+    try {
+      await api.postForm('/contracts/employerSignature', fd);
+      await load();
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  }
+  return (
+    <div className="rounded-lg border p-2 space-y-1 text-sm">
+      <div className="font-semibold text-navy">חתימת המעביד (נכנסת לחוזה מראש)</div>
+      {sig ? (
+        <img src={sig} className="h-14 border rounded bg-white" alt="" />
+      ) : (
+        <p className="text-xs text-amber-700">עדיין לא הועלתה — החוזה ייצא עם שורת חתימה ריקה</p>
+      )}
+      <div className="flex flex-wrap gap-3 text-xs">
+        <label className="text-sky-700 hover:underline cursor-pointer">
+          {sig ? 'החלפה...' : 'העלאת תמונת חתימה...'}
+          <input
+            type="file"
+            accept="image/png,image/jpeg"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const fd = new FormData();
+              fd.append('file', file);
+              send(fd);
+            }}
+          />
+        </label>
+        {certAvailable && (
+          <button
+            type="button"
+            className="text-sky-700 hover:underline"
+            onClick={() => {
+              const fd = new FormData();
+              fd.append('fromCertificate', '1');
+              send(fd);
+            }}
+          >
+            שימוש בחתימה מ״אישורים לעובדים״
+          </button>
+        )}
+        {sig && (
+          <button
+            type="button"
+            className="text-red-600 hover:underline"
+            onClick={async () => {
+              if (!confirm('להסיר את חתימת המעביד מהחוזים הבאים?')) return;
+              await api.delete('/contracts/employerSignature');
+              load();
+            }}
+          >
+            הסרה
+          </button>
+        )}
+      </div>
+      {err && <p className="text-xs text-red-600">{err}</p>}
+    </div>
   );
 }

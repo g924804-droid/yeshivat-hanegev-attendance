@@ -2,10 +2,11 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { buildMonthDetail } from '../lib/monthlyReport';
+import { buildReportPdf } from './reports';
 
 /**
- * צפייה בלבד בדוחות הנוכחות של עובדות ממחלקה אחת (למשל יעל אנגל ומיכל רונן — רק "סמינר מעלות").
- * ההרשאה נקבעת לכל עובדת בשדה User.viewDepartment. אין כאן שום פעולת שינוי, אישור או יצירת דוח.
+ * דוחות הנוכחות של עובדות ממחלקה אחת (למשל יעל אנגל ומיכל רונן — רק "סמינר מעלות"): צפייה, הדוח המלא כ-PDF,
+ * ואישור דוח שהוגש. ההרשאה נקבעת לכל עובדת בשדה User.viewDepartment. אין עריכה של ימים.
  */
 const router = Router();
 router.use(requireAuth);
@@ -62,6 +63,46 @@ router.get('/detail', async (req, res) => {
     res.json({ name: employee.name, days: days.filter((d) => d.record || d.isAbsence), totals });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'שגיאה בטעינת הפירוט' });
+  }
+});
+
+/** העובדת שייכת למחלקה של המשתמשת? מחזיר את העובדת והדוח של החודש */
+async function deptReport(req: any, res: any) {
+  const department = deptOf(req);
+  if (!department) return void res.status(403).json({ error: 'אין הרשאה' });
+  const month = String(req.query.month || req.body?.month || '');
+  if (!/^\d{4}-\d{2}$/.test(month)) return void res.status(400).json({ error: 'חסר חודש' });
+  const employee = await prisma.user.findUnique({ where: { id: String(req.query.employeeId || req.body?.employeeId || '') } });
+  if (!employee || employee.department !== department) return void res.status(403).json({ error: 'אין הרשאה לעובדת הזו' });
+  const report = await prisma.monthlyReport.findUnique({ where: { employeeId_month: { employeeId: employee.id, month } } });
+  if (!report) return void res.status(404).json({ error: 'אין דוח לחודש הזה' });
+  return { employee, report, month };
+}
+
+/** הדוח עצמו כ-PDF — כמו שהמנהלת רואה (פירוט יומי, חתימה, אישורי מחלה וקבצים מצורפים) */
+router.get('/pdf', async (req, res) => {
+  try {
+    const found = await deptReport(req, res);
+    if (!found) return;
+    const { days } = await buildMonthDetail(found.employee, found.month);
+    const pdf = await buildReportPdf(found.employee, found.report, days, found.report.employeeSignature || undefined);
+    res.set('Content-Type', 'application/pdf');
+    res.send(pdf);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בהפקת הדוח' });
+  }
+});
+
+/** אישור דוח שהוגש — רק לעובדות של המחלקה */
+router.post('/approve', async (req, res) => {
+  try {
+    const found = await deptReport(req, res);
+    if (!found) return;
+    if (found.report.status !== 'הוגש') return res.status(400).json({ error: found.report.status === 'אושר' ? 'הדוח כבר אושר' : 'אפשר לאשר רק דוח שהוגש' });
+    await prisma.monthlyReport.update({ where: { id: found.report.id }, data: { status: 'אושר' } });
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה באישור' });
   }
 });
 

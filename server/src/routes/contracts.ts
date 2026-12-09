@@ -10,8 +10,15 @@ import { generalContractHtml, parseGeneralContractData, GeneralContractData } fr
 type AnyContractData = HourlyContractData | GeneralContractData;
 const parseContractData = (body: any): AnyContractData =>
   body?.template === 'general' ? parseGeneralContractData(body) : parseHourlyContractData(body);
-const contractHtml = (d: AnyContractData, opts: { createdAt: Date; signature?: string | null; signedAt?: Date | null }) =>
+const contractHtml = (d: AnyContractData, opts: { createdAt: Date; signature?: string | null; signedAt?: Date | null; employerSignature?: string | null }) =>
   (d as any).template === 'general' ? generalContractHtml(d as GeneralContractData, opts) : hourlyContractHtml(d as HourlyContractData, opts);
+
+/** חתימת המעביד שהועלתה מראש (נכנסת לכל חוזה מתבנית) — נשמרת במסד הנתונים, לא בקוד */
+const EMPLOYER_SIG_KEY = 'employer-signature';
+async function employerSignature(): Promise<string | null> {
+  const a = await prisma.certificateAsset.findUnique({ where: { key: EMPLOYER_SIG_KEY } }).catch(() => null);
+  return a ? `data:${a.mime};base64,${Buffer.from(a.data).toString('base64')}` : null;
+}
 
 const router = Router();
 router.use(requireAuth);
@@ -80,11 +87,40 @@ router.post('/uploadContract', requireAdmin, upload.single('contractFile'), asyn
   }
 });
 
+/** חתימת המעביד לחוזים: צפייה / העלאה / העתקה מהחתימה של "אישורים לעובדים" / הסרה */
+router.get('/employerSignature', requireAdmin, async (_req, res) => {
+  const hasCert = !!(await prisma.certificateAsset.findUnique({ where: { key: 'signature' }, select: { key: true } }).catch(() => null));
+  res.json({ signature: await employerSignature(), certificateSignatureAvailable: hasCert });
+});
+router.post('/employerSignature', requireAdmin, upload.single('file'), async (req, res) => {
+  try {
+    let data: Buffer, mime: string;
+    if (req.body?.fromCertificate === '1') {
+      const c = await prisma.certificateAsset.findUnique({ where: { key: 'signature' } });
+      if (!c) return res.status(400).json({ error: 'אין חתימה באישורים לעובדים' });
+      data = Buffer.from(c.data);
+      mime = c.mime;
+    } else {
+      if (!req.file || !/^image\/(png|jpe?g)$/.test(req.file.mimetype)) return res.status(400).json({ error: 'יש לבחור תמונה (PNG או JPG)' });
+      data = req.file.buffer;
+      mime = req.file.mimetype;
+    }
+    await prisma.certificateAsset.upsert({ where: { key: EMPLOYER_SIG_KEY }, create: { key: EMPLOYER_SIG_KEY, data, mime }, update: { data, mime } });
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בשמירת החתימה' });
+  }
+});
+router.delete('/employerSignature', requireAdmin, async (_req, res) => {
+  await prisma.certificateAsset.deleteMany({ where: { key: EMPLOYER_SIG_KEY } });
+  res.json({ success: true });
+});
+
 /** תצוגה מקדימה של חוזה מתבנית (PDF), בלי לשמור. */
 router.post('/templatePreview', requireAdmin, async (req, res) => {
   try {
     const data = parseContractData(req.body);
-    const pdf = await htmlToPdfBuffer(contractHtml(data, { createdAt: new Date() }));
+    const pdf = await htmlToPdfBuffer(contractHtml(data, { createdAt: new Date(), employerSignature: await employerSignature() }));
     res.set('Content-Type', 'application/pdf');
     res.send(pdf);
   } catch (err: any) {
@@ -105,7 +141,7 @@ router.post('/createFromTemplate', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: err.message });
     }
     const createdAt = new Date();
-    const pdf = await htmlToPdfBuffer(contractHtml(data, { createdAt }));
+    const pdf = await htmlToPdfBuffer(contractHtml(data, { createdAt, employerSignature: await employerSignature() }));
     const isGeneral = (data as any).template === 'general';
     const amount = isGeneral ? (data as GeneralContractData).salary : (data as HourlyContractData).hourlyRate;
     const amountUnit = isGeneral
@@ -166,6 +202,7 @@ router.post('/signContract', async (req, res) => {
       try {
         fileData = await htmlToPdfBuffer(
           contractHtml(contract.templateData as unknown as AnyContractData, {
+            employerSignature: await employerSignature(),
             createdAt: contract.uploadedAt,
             signature: signatureDataUrl,
             signedAt,

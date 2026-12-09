@@ -70,7 +70,7 @@ export function parseGeneralContractData(body: any): GeneralContractData {
 
 export function generalContractHtml(
   d: GeneralContractData,
-  opts: { createdAt: Date; signature?: string | null; signedAt?: Date | null }
+  opts: { createdAt: Date; signature?: string | null; signedAt?: Date | null; employerSignature?: string | null }
 ): string {
   const blank = (v: string, width = 35) => (v ? esc(v) : `<span class="blank" style="min-width:${width}mm"></span>`);
   const lines = (t: string) =>
@@ -177,7 +177,7 @@ export function generalContractHtml(
 
   <p style="margin-top:14px"><b>תאריך:</b> ${heDate(opts.signedAt || opts.createdAt)}</p>
   <div class="sign">
-    <div><div class="line"></div><div class="cap">חתימת המעביד</div></div>
+    <div><div class="line">${opts.employerSignature ? `<img src="${esc(opts.employerSignature)}" alt="">` : ''}</div><div class="cap">חתימת המעביד</div></div>
     <div>
       <div class="line">${opts.signature ? `<img src="${esc(opts.signature)}" alt="">` : ''}</div>
       <div class="cap">חתימת העובד/ת${opts.signedAt ? ` · נחתם ב-${heDate(opts.signedAt)}` : ''}</div>
