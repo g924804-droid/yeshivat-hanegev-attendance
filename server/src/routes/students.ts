@@ -19,7 +19,7 @@ import { getCancelledKeys } from '../lib/lessonCancellations';
 import { getHebrewDateLabel } from '../lib/holidays';
 import { familyFirstName } from '../lib/studentName';
 import { getTeacherTrackIds, findTeacherIds, canSeeAllStudentTracks } from '../lib/teacherScope';
-import { getMissingAttendanceSlots } from '../lib/teacherAttendanceCheck';
+import { getMissingAttendanceSlots, getTrackCalendar } from '../lib/teacherAttendanceCheck';
 import { requireAuth, requirePermission } from '../middleware/auth';
 import { buildAttendanceSummary, buildAttendanceExcel } from '../lib/studentAttendanceReport';
 import { getAttendanceIssues, assignRecordsToLesson, deleteAttendanceRecords } from '../lib/studentAttendanceIssues';
@@ -126,6 +126,19 @@ router.get('/getMissingAttendanceForTrack', requirePermission('studentAttendance
     res.json({ missing });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'שגיאה בבדיקת נוכחות חסרה' });
+  }
+});
+
+/** לוח חודשי של המסלול — לכל יום: היו שיעורים? מולאה נוכחות? (מורה — רק השיעורים שלה) */
+router.get('/trackCalendar', requirePermission('studentAttendance'), async (req, res) => {
+  try {
+    const trackId = req.query.trackId as string;
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : new Date().toISOString().slice(0, 7);
+    if (!trackId) return res.status(400).json({ error: 'חסר מזהה מסלול' });
+    const teacherIds = canSeeAllStudentTracks(req.user!) ? null : await findTeacherIds(req.user!.name);
+    res.json({ month, days: await getTrackCalendar(trackId, month, teacherIds) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בטעינת הלוח' });
   }
 });
 

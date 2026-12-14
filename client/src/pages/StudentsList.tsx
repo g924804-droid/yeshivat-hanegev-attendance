@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, CalendarClock, ChevronRight, ChevronLeft, CheckCheck, Check, Search, User, MapPin, AlertTriangle } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { api } from '../lib/api';
 import { todayStr, DOW_HE, getTimeSlotsForDay } from '../lib/utils';
 import { familyFirstName } from '../lib/studentName';
+import { TrackCalendar } from '../components/TrackCalendar';
 
 type Student = {
   id: string;
@@ -86,10 +87,15 @@ export function StudentsList() {
   const [missingSlots, setMissingSlots] = useState<MissingSlot[]>([]);
   // עד הטעינה הראשונה — "טוען", לא "אין שיעור"/"אין תלמידות" שמתחלפים אחרי שנייה
   const [loaded, setLoaded] = useState(false);
+  // רענון הלוח החודשי אחרי סימון נוכחות (כדי שהטבעת של היום תתעדכן)
+  const [calendarKey, setCalendarKey] = useState(0);
+  // רק התשובה של הבקשה האחרונה נכנסת למסך — מעבר מהיר בין ימים לא יציג נתונים של יום אחר
+  const requestSeq = useRef(0);
 
   // מקבל תאריך מפורש (לא סומך על ה-state) כדי שקפיצה ליום אחר (חצים/בחירת תאריך/לחיצה על
   // "תאריך חסר") תמיד תביא את הנתונים של היום הנכון, בלי מרוץ בין קריאה ישנה לחדשה.
   async function load(targetDate: string, lessonId?: string | null, period?: number, checkpoint?: number) {
+    const seq = ++requestSeq.current;
     try {
       const data = await api.get<{
         track: { name: string };
@@ -110,6 +116,7 @@ export function StudentsList() {
         period: period || undefined,
         checkpoint: checkpoint || undefined,
       });
+      if (seq !== requestSeq.current) return;
       setCheckpoints(data.checkpoints || null);
       setDayNote(data.dayNote || null);
       setCanEditDayNote(!!data.canEditDayNote);
@@ -123,13 +130,21 @@ export function StudentsList() {
       setLoaded(true);
       setHebrewDate(data.hebrewDate);
     } catch (err: any) {
+      if (seq !== requestSeq.current) return;
       setError(err.message);
       setLoaded(true);
     }
   }
 
   function goToDate(targetDate: string, lessonId?: string, period?: number) {
+    // מנקים את היום הקודם ומציגים "טוען" — שלא ייראה כאילו היום החדש ריק עד שהנתונים מגיעים
     setDate(targetDate);
+    setLoaded(false);
+    setStudents([]);
+    setSchedule([]);
+    setActiveLessonId(null);
+    setDayNote(null);
+    setError(null);
     load(targetDate, lessonId, period);
   }
 
@@ -169,6 +184,7 @@ export function StudentsList() {
       });
       await load(date, activeLessonId, activePeriod, activeCheckpoint || undefined);
       refreshMissing();
+      setCalendarKey((k) => k + 1);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -189,6 +205,7 @@ export function StudentsList() {
       });
       await load(date, activeLessonId, activePeriod, activeCheckpoint || undefined);
       refreshMissing();
+      setCalendarKey((k) => k + 1);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -293,8 +310,11 @@ export function StudentsList() {
         </div>
       )}
 
-      {/* ניווט תאריך */}
-      <div className="card mb-4 flex items-center justify-between gap-2">
+      {/* לוח חודשי — על כל יום רואים אם היו שיעורים ואם הנוכחות מולאה; לחיצה פותחת את היום למטה */}
+      {trackId && <TrackCalendar trackId={trackId} selectedDate={date} onSelect={(d) => goToDate(d)} refreshKey={calendarKey} />}
+
+      {/* היום שנבחר */}
+      <div className="card mb-4 flex items-center justify-between gap-2 border-2 border-navy">
         <button
           onClick={() => goToDate(addDays(date, -1))}
           className="p-2 rounded-lg hover:bg-slate-100 text-slate-500 shrink-0"
@@ -306,17 +326,11 @@ export function StudentsList() {
         <div className="flex-1 text-center">
           <div className="flex items-center justify-center gap-2 flex-wrap">
             {isToday && <span className="badge bg-amber-100 text-amber-800">היום</span>}
-            <span className="font-bold text-navy flex items-center gap-1.5">
-              <CalendarClock size={18} /> יום {dayOfWeek} {displayDate(date)}
+            <span className="font-bold text-navy text-lg flex items-center gap-1.5">
+              <CalendarClock size={20} /> יום {dayOfWeek} {displayDate(date)}
             </span>
           </div>
           {hebrewDate && <div className="text-xs text-slate-400 mt-1">{hebrewDate}</div>}
-          <input
-            type="date"
-            className="input w-auto mt-2 text-sm py-1"
-            value={date}
-            onChange={(e) => goToDate(e.target.value)}
-          />
         </div>
 
         <button
