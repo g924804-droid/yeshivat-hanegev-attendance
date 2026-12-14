@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { randomUUID } from 'crypto';
 import { prisma } from '../lib/prisma';
 import { getAttendanceSnapshot } from '../lib/attendanceSnapshot';
 import { getDigestRecipients, setDigestRecipients, sendDigest } from '../lib/attendanceDigest';
@@ -124,6 +125,9 @@ async function buildCombinedReportsPdf(
     if (attachedPdfs.length) {
       await flush();
       buffers.push(...attachedPdfs);
+    } else if (pending.length >= 8) {
+      // מסמך אחד עם עשרות דוחות (ותמונות אישורים) מכביד על הזיכרון של השרת — מרנדרים בקבוצות קטנות
+      await flush();
     }
   }
   await flush();
@@ -641,26 +645,51 @@ router.get('/exportSummaryPdf', requireAdminOrAttendanceManager, async (req, res
  * הדוח המלא של כל מורה בנפרד אחת-אחת. מורה בלי דוח מחושב לחודש הזה — מחושב ונוצר כטיוטה כאן.
  */
 router.get('/exportAllTeacherReportsPdf', requireAdminOrAttendanceManager, async (req, res) => {
-  try {
-    const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
+  const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
+  const jobId = startExportJob(async () => {
     const teachers = await prisma.user.findMany({
       where: { role: 'מורה', isActive: true },
       orderBy: { name: 'asc' },
     });
-    const sections = await Promise.all(
-      teachers.map(async (employee) => {
-        const { report, days } = await calculateAndUpsert(employee.id, month);
-        return { employee, report, days };
-      })
-    );
-    const { url, filename } = savePdf(await buildCombinedReportsPdf(sections), {
+    const sections = [];
+    for (const employee of teachers) {
+      const { report, days } = await calculateAndUpsert(employee.id, month);
+      sections.push({ employee, report, days });
+    }
+    return savePdf(await buildCombinedReportsPdf(sections), {
       subdir: 'summaries',
       filename: `דוחות-מורות-${month}.pdf`,
     });
-    res.json({ url, filename });
-  } catch (err: any) {
-    res.status(500).json({ error: pdfErrorMessage(err) });
-  }
+  });
+  res.json({ jobId });
+});
+
+/**
+ * קובץ של עשרות דוחות לוקח יותר זמן ממה שהשרת (Render) מחזיק בקשה אחת פתוחה — ואז מתקבלת שגיאה 502.
+ * לכן הקובץ נבנה ברקע: הבקשה מחזירה מיד מספר עבודה, והמסך בודק כל כמה שניות אם הקובץ מוכן.
+ */
+type ExportJob = { status: 'running' | 'done' | 'error'; url?: string; filename?: string; error?: string; startedAt: number };
+const exportJobs = new Map<string, ExportJob>();
+
+function startExportJob(build: () => Promise<{ url: string; filename: string }>): string {
+  const hourAgo = Date.now() - 60 * 60 * 1000;
+  for (const [id, job] of exportJobs) if (job.startedAt < hourAgo) exportJobs.delete(id);
+  const id = randomUUID();
+  const job: ExportJob = { status: 'running', startedAt: Date.now() };
+  exportJobs.set(id, job);
+  build()
+    .then(({ url, filename }) => Object.assign(job, { status: 'done', url, filename }))
+    .catch((err) => {
+      console.error('שגיאה בהכנת קובץ הדוחות:', err);
+      Object.assign(job, { status: 'error', error: pdfErrorMessage(err) });
+    });
+  return id;
+}
+
+router.get('/exportJob/:id', requireAdminOrAttendanceManager, (req, res) => {
+  const job = exportJobs.get(req.params.id);
+  if (!job) return res.status(404).json({ error: 'הכנת הקובץ נקטעה (השרת התאפס באמצע). נא לנסות שוב.' });
+  res.json({ status: job.status, url: job.url, filename: job.filename, error: job.error });
 });
 
 /**
@@ -670,25 +699,27 @@ router.get('/exportAllTeacherReportsPdf', requireAdminOrAttendanceManager, async
 router.get('/exportSubmittedReportsPdf', requireAdminOrAttendanceManager, async (req, res) => {
   try {
     const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
-    const reports = await prisma.monthlyReport.findMany({
-      where: { month, status: { in: ['הוגש', 'אושר'] } },
-      include: { employee: true },
-      orderBy: { employee: { name: 'asc' } },
-    });
-    if (reports.length === 0) {
+    const count = await prisma.monthlyReport.count({ where: { month, status: { in: ['הוגש', 'אושר'] } } });
+    if (count === 0) {
       return res.status(400).json({ error: 'אין דוחות שהוגשו לחודש הזה' });
     }
-    const sections = await Promise.all(
-      reports.map(async ({ employee, ...report }) => {
+    const jobId = startExportJob(async () => {
+      const reports = await prisma.monthlyReport.findMany({
+        where: { month, status: { in: ['הוגש', 'אושר'] } },
+        include: { employee: true },
+        orderBy: { employee: { name: 'asc' } },
+      });
+      const sections = [];
+      for (const { employee, ...report } of reports) {
         const { days } = await buildMonthDetail(employee, month);
-        return { employee, report, days };
-      })
-    );
-    const { url, filename } = savePdf(await buildCombinedReportsPdf(sections), {
-      subdir: 'summaries',
-      filename: `דוחות-שהוגשו-${month}.pdf`,
+        sections.push({ employee, report, days });
+      }
+      return savePdf(await buildCombinedReportsPdf(sections), {
+        subdir: 'summaries',
+        filename: `דוחות-שהוגשו-${month}.pdf`,
+      });
     });
-    res.json({ url, filename });
+    res.json({ jobId });
   } catch (err: any) {
     res.status(500).json({ error: pdfErrorMessage(err) });
   }

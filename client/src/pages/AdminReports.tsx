@@ -332,7 +332,21 @@ function ReportsTab() {
     setBusy(true);
     setExportError(null);
     try {
-      const r = await api.get<{ url: string; filename: string }>(endpoint, { month });
+      let r = await api.get<{ url: string; filename: string; jobId?: string }>(endpoint, { month });
+      // קובץ גדול נבנה ברקע בשרת — בודקים כל כמה שניות אם הוא מוכן (עד 10 דקות)
+      if (r.jobId) {
+        const jobId = r.jobId;
+        for (let i = 0; ; i++) {
+          if (i > 200) throw new Error('הכנת הקובץ לוקחת יותר מדי זמן. נא לנסות שוב.');
+          await new Promise((ok) => setTimeout(ok, 3000));
+          const job = await api.get<{ status: string; url?: string; filename?: string; error?: string }>(`/reports/exportJob/${jobId}`);
+          if (job.status === 'error') throw new Error(job.error || 'שגיאה בהכנת הקובץ');
+          if (job.status === 'done') {
+            r = { url: job.url!, filename: job.filename! };
+            break;
+          }
+        }
+      }
       const res = await fetch(r.url, { credentials: 'include' });
       if (res.status === 418) throw new Error(`הקובץ נוצר, אבל ההורדה ${FILTER_BLOCKED_MESSAGE}`);
       if (!res.ok) throw new Error(`הקובץ נוצר אבל ההורדה נכשלה (${res.status})`);
@@ -373,7 +387,7 @@ function ReportsTab() {
       </div>
       {busy && (
         <p className="text-sm text-navy bg-slate-100 rounded-lg px-3 py-2 mb-4">
-          מכין את הקובץ... עם הרבה דוחות זה יכול לקחת עד דקה. ההורדה תתחיל לבד כשהקובץ מוכן.
+          מכין את הקובץ... עם הרבה דוחות זה יכול לקחת כמה דקות — אפשר להשאיר את המסך פתוח ולחכות. ההורדה תתחיל לבד כשהקובץ מוכן.
         </p>
       )}
       {exportError && <p className="text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2 mb-4">{exportError}</p>}
