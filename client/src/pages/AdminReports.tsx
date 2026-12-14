@@ -336,10 +336,19 @@ function ReportsTab() {
       // קובץ גדול נבנה ברקע בשרת — בודקים כל כמה שניות אם הוא מוכן (עד 10 דקות)
       if (r.jobId) {
         const jobId = r.jobId;
+        let failures = 0;
         for (let i = 0; ; i++) {
           if (i > 200) throw new Error('הכנת הקובץ לוקחת יותר מדי זמן. נא לנסות שוב.');
           await new Promise((ok) => setTimeout(ok, 3000));
-          const job = await api.get<{ status: string; url?: string; filename?: string; error?: string }>(`/reports/exportJob/${jobId}`);
+          let job: { status: string; url?: string; filename?: string; error?: string };
+          try {
+            job = await api.get(`/reports/exportJob/${jobId}`);
+            failures = 0;
+          } catch (e: any) {
+            // תקלה רגעית בתקשורת עם השרת — ממשיכים לחכות; רק אחרי כמה כישלונות ברצף עוצרים
+            if (/נקטעה/.test(e.message || '') || ++failures >= 5) throw e;
+            continue;
+          }
           if (job.status === 'error') throw new Error(job.error || 'שגיאה בהכנת הקובץ');
           if (job.status === 'done') {
             r = { url: job.url!, filename: job.filename! };

@@ -67,7 +67,9 @@ app.use('/api/deptReports', deptReportsRoutes);
 // "קראתי את המייל" — קישור אישי חתום מהמייל, בלי כניסה למערכת
 app.get('/api/evaluationConfirm', evaluationConfirmHandler);
 
-app.get('/api/health', (req, res) => res.json({ ok: true }));
+app.get('/api/health', (req, res) =>
+  res.json({ ok: true, uptimeSec: Math.round(process.uptime()), rssMB: Math.round(process.memoryUsage().rss / 1e6) })
+);
 
 // "דופק" יומי מבחוץ (GitHub Actions) — מעיר את השרת אם נרדם ומריץ את בדיקת התזכורת החודשית.
 // בלי הרשאה: הבדיקה עצמה שולחת רק ביום השליחה ורק פעם אחת בחודש, כך שקריאה מיותרת לא עושה כלום.

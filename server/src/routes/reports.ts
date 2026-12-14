@@ -116,18 +116,28 @@ async function buildCombinedReportsPdf(
     pending = [];
   };
 
+  // מסמך אחד עם עשרות דוחות (ותמונות אישורים) מכביד על הזיכרון של השרת עד שהוא קורס (502) —
+  // מרנדרים בקבוצות קטנות, ודוח עם תמונות כבדות מרונדר לבד.
+  let pendingImageBytes = 0;
   for (const { employee, report, days } of sections) {
     const sickNotes = await loadSickNotes(days);
     const attachments = await loadReportAttachments(report.id);
     const lateCompletions = await completionsForReport(employee.id, report.month);
+    const imageBytes = [...sickNotes, ...attachments].reduce((s, n) => s + (n.kind === 'image' ? n.dataUrl.length : 0), 0);
+    if (pending.length && pendingImageBytes + imageBytes > 1_500_000) {
+      await flush();
+      pendingImageBytes = 0;
+    }
     pending.push({ employee, report, days, signatureDataUrl: report.employeeSignature || undefined, sickNotes, attachments, lateCompletions });
+    pendingImageBytes += imageBytes;
     const attachedPdfs = [...sickNotes, ...attachments].flatMap((n) => (n.kind === 'pdf' ? [n.data] : []));
     if (attachedPdfs.length) {
       await flush();
+      pendingImageBytes = 0;
       buffers.push(...attachedPdfs);
-    } else if (pending.length >= 8) {
-      // מסמך אחד עם עשרות דוחות (ותמונות אישורים) מכביד על הזיכרון של השרת — מרנדרים בקבוצות קטנות
+    } else if (pending.length >= 4 || pendingImageBytes > 1_500_000) {
       await flush();
+      pendingImageBytes = 0;
     }
   }
   await flush();

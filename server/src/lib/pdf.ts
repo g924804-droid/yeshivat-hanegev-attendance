@@ -37,7 +37,8 @@ function getBrowser() {
     browserPromise = puppeteer.launch({
       headless: true,
       executablePath: findExecutablePath(),
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      // disable-dev-shm-usage: בשרת (קונטיינר) /dev/shm קטן מאוד, ודף עם תמונות כבדות גורם לכרום לקרוס
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--disable-extensions'],
     });
   }
   return browserPromise;
