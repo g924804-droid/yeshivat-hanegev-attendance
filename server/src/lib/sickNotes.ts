@@ -1,5 +1,6 @@
 import { prisma } from './prisma';
 import { DayDetail } from './monthlyReport';
+import { shrinkImageDataUrl } from './pdf';
 
 /**
  * אישור מחלה של יום מסוים, כפי שהוא נכנס לדוח ה-PDF:
@@ -23,12 +24,14 @@ export type ReportFile =
 
 export async function loadReportAttachments(reportId: string): Promise<ReportFile[]> {
   const files = await prisma.reportAttachment.findMany({ where: { reportId }, orderBy: { createdAt: 'asc' } });
-  return files.map((f): ReportFile => {
-    if (f.fileMime === 'application/pdf') return { kind: 'pdf', fileName: f.fileName, data: Buffer.from(f.fileData) };
-    if (f.fileMime.startsWith('image/'))
-      return { kind: 'image', fileName: f.fileName, dataUrl: `data:${f.fileMime};base64,${Buffer.from(f.fileData).toString('base64')}` };
-    return { kind: 'other', fileName: f.fileName };
-  });
+  const out: ReportFile[] = [];
+  for (const f of files) {
+    if (f.fileMime === 'application/pdf') out.push({ kind: 'pdf', fileName: f.fileName, data: Buffer.from(f.fileData) });
+    else if (f.fileMime.startsWith('image/'))
+      out.push({ kind: 'image', fileName: f.fileName, dataUrl: await shrinkImageDataUrl(`data:${f.fileMime};base64,${Buffer.from(f.fileData).toString('base64')}`) });
+    else out.push({ kind: 'other', fileName: f.fileName });
+  }
+  return out;
 }
 
 const UPLOADED_NOTE = /\/api\/attendance\/sickNote\/([A-Za-z0-9_-]+)$/;
@@ -52,7 +55,7 @@ export async function loadSickNotes(days: DayDetail[]): Promise<SickNote[]> {
       notes.push({
         date: d.date,
         kind: 'image',
-        dataUrl: `data:${file.fileMime};base64,${Buffer.from(file.fileData).toString('base64')}`,
+        dataUrl: await shrinkImageDataUrl(`data:${file.fileMime};base64,${Buffer.from(file.fileData).toString('base64')}`),
       });
     }
   }

@@ -78,6 +78,44 @@ export async function htmlToPdfBuffer(html: string, landscape = false): Promise<
 }
 
 /**
+ * מקטין תמונה כבדה (צילום טלפון של אישור מחלה / קובץ מצורף) לפני שהיא נכנסת לדוח. תמונה של 3MB
+ * הופכת בתוך ה-PDF לכ-13MB, וזה מה שהפיל את השרת בהורדת כל הדוחות. 1600 פיקסלים מספיקים לקריאה.
+ * ההקטנה נעשית בדפדפן שכבר פתוח להדפסה — בלי ספרייה נוספת. אם נכשל — מחזיר את התמונה המקורית.
+ */
+export async function shrinkImageDataUrl(dataUrl: string, maxSide = 1600): Promise<string> {
+  if (dataUrl.length < 400_000) return dataUrl;
+  const browser = await getBrowser();
+  const page = await browser.newPage();
+  try {
+    const small = await page.evaluate(
+      async (src: string, max: number) => {
+        const w: any = globalThis;
+        const img = new w.Image();
+        img.src = src;
+        await img.decode();
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = w.document.createElement('canvas');
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.82) as string;
+      },
+      dataUrl,
+      maxSide
+    );
+    return small && small.length < dataUrl.length ? small : dataUrl;
+  } catch (err: any) {
+    console.error('הקטנת תמונה נכשלה (משתמשים במקורית):', err.message);
+    return dataUrl;
+  } finally {
+    await page.close();
+  }
+}
+
+/**
  * מחבר כמה קבצי PDF לקובץ אחד, לפי הסדר. קובץ שלא ניתן לקרוא (פגום/מוצפן בצורה שלא נתמכת)
  * מדולג — עדיף דוח בלי צרופה אחת מאשר שכל ההורדה תיכשל.
  */
