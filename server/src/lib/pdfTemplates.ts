@@ -216,6 +216,12 @@ export function reportPdfHtml(
   return reportsPdfHtml([{ employee, report, days, signatureDataUrl, sickNotes, attachments, lateCompletions }]);
 }
 
+/** השלמות של עובדות שהדוח החודשי שלהן עוד לא הוגש — כל השלמה בעמוד משלה, בלי הדוח החודשי. */
+export function lateCompletionsOnlyPdfHtml(items: { employee: User; list: LateCompletion[] }[]): string {
+  const body = items.map((i) => lateCompletionsHtml(i.employee, i.list)).join('');
+  return `<!doctype html><html><head><meta charset="utf-8">${BASE_STYLE}</head><body>${body}${FIT_ONE_PAGE_SCRIPT}</body></html>`;
+}
+
 /** כמה דוחות מלאים במסמך HTML אחד — כל דוח מתחיל בעמוד חדש. */
 export function reportsPdfHtml(
   sections: {

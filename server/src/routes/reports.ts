@@ -10,13 +10,13 @@ import { hasPendingContracts } from '../lib/contracts';
 import { getMissingStudentAttendanceDates } from '../lib/teacherAttendanceCheck';
 import { missingEvaluationsCount } from '../lib/evaluations';
 import { renderHtmlToPdf, htmlToPdfBuffer, mergePdfs, savePdf } from '../lib/pdf';
-import { reportPdfHtml, reportsPdfHtml, summaryPdfHtml, SpecialRateDetail } from '../lib/pdfTemplates';
+import { reportPdfHtml, reportsPdfHtml, summaryPdfHtml, lateCompletionsOnlyPdfHtml, SpecialRateDetail } from '../lib/pdfTemplates';
 import { loadSickNotes, loadReportAttachments } from '../lib/sickNotes';
 import multer from 'multer';
 import { DayDetail } from '../lib/monthlyReport';
-import { MonthlyReport, User } from '@prisma/client';
+import { MonthlyReport, User, LateCompletion } from '@prisma/client';
 import { sendMonthlyReminders, getReminderStatus, sendTestReminder } from '../lib/monthlyReminder';
-import { completionsForReport, completionsByEmployee } from '../lib/lateCompletion';
+import { completionsForReport, completionsByEmployee, LATE_STATUS } from '../lib/lateCompletion';
 
 const router = Router();
 router.use(requireAuth);
@@ -714,7 +714,23 @@ router.get('/exportSubmittedReportsPdf', requireAdminOrAttendanceManager, async 
         const { days } = await buildMonthDetail(employee, month);
         sections.push({ employee, report, days });
       }
-      return savePdf(await buildCombinedReportsPdf(sections), {
+      // השלמות מאושרות של עובדות שהדוח החודשי שלהן עוד לא הוגש — בעמודים נפרדים בסוף הקובץ
+      const submittedIds = new Set(reports.map((r) => r.employeeId));
+      const orphanLate = await prisma.lateCompletion.findMany({
+        where: { inMonth: month, status: LATE_STATUS.approved, employeeId: { notIn: [...submittedIds] } },
+        include: { employee: true },
+        orderBy: [{ employee: { name: 'asc' } }, { forMonth: 'asc' }],
+      });
+      const lateByEmployee = new Map<string, { employee: User; list: LateCompletion[] }>();
+      for (const { employee, ...c } of orphanLate) {
+        if (!lateByEmployee.has(employee.id)) lateByEmployee.set(employee.id, { employee, list: [] });
+        lateByEmployee.get(employee.id)!.list.push(c);
+      }
+      let pdf = await buildCombinedReportsPdf(sections);
+      if (lateByEmployee.size) {
+        pdf = await mergePdfs([pdf, await htmlToPdfBuffer(lateCompletionsOnlyPdfHtml([...lateByEmployee.values()]))]);
+      }
+      return savePdf(pdf, {
         subdir: 'summaries',
         filename: `דוחות-שהוגשו-${month}.pdf`,
       });
