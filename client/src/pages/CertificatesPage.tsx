@@ -163,23 +163,25 @@ export function CertificatesPage() {
     const header = assets.header.map((src) => `<img src="${src}" />`).join('');
     const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title>
       <style>
-        @page { size: A4; margin: 12mm 14mm; }
+        @page { size: A4; margin: 8mm 8mm 15mm; }
         body { font-family: Arial, 'David', sans-serif; color: #000; margin: 0; }
-        .header { width: 68%; margin: 0 auto; }
         .header img { display: block; width: 100%; }
+        .content { padding: 0 22mm; }
         .bsd { text-align: right; margin-top: 18px; font-size: 15px; }
         .date { text-align: left; font-size: 16px; margin-top: 6px; }
         h1 { text-align: center; font-size: 21px; text-decoration: underline; margin: 44px 0 24px; }
-        .body { text-align: center; font-size: 18px; line-height: 1.7; white-space: pre-wrap; padding: 0 30px; }
-        .sign { width: 230px; margin: 80px auto 0 10mm; text-align: center; font-weight: bold; font-size: 17px; line-height: 1.5; }
+        .body { text-align: center; font-size: 18px; line-height: 1.7; white-space: pre-wrap; }
+        .sign { width: 230px; margin: 80px auto 0 0; text-align: center; font-weight: bold; font-size: 17px; line-height: 1.5; }
         .sign img { display: block; width: 170px; margin: 6px auto 0; }
       </style></head><body>
       <div class="header">${header}</div>
+      <div class="content">
       <div class="bsd">בס"ד</div>
       <div class="date">${today}</div>
       <h1>${esc(title)}</h1>
       <div class="body">${esc(body)}</div>
       <div class="sign">בברכה,<br>ישיבת הנגב${withSignature && assets.signature ? `<img src="${assets.signature}" />` : ''}</div>
+      </div>
       </body></html>`;
     const iframe = document.createElement('iframe');
     iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;left:0;bottom:0;';
