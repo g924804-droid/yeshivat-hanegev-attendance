@@ -165,13 +165,14 @@ export function CertificatesPage() {
       <style>
         @page { size: A4; margin: 12mm 14mm; }
         body { font-family: Arial, 'David', sans-serif; color: #000; margin: 0; }
+        .header { width: 68%; margin: 0 auto; }
         .header img { display: block; width: 100%; }
-        .bsd { text-align: right; margin-top: 30px; font-size: 16px; }
-        .date { text-align: left; font-size: 17px; margin-top: 10px; }
-        h1 { text-align: center; font-size: 22px; text-decoration: underline; margin: 60px 0 26px; }
-        .body { text-align: center; font-size: 19px; line-height: 1.7; white-space: pre-wrap; padding: 0 20px; }
-        .sign { margin-top: 110px; font-weight: bold; font-size: 18px; line-height: 1.5; }
-        .sign img { display: block; width: 190px; margin-top: 4px; }
+        .bsd { text-align: right; margin-top: 18px; font-size: 15px; }
+        .date { text-align: left; font-size: 16px; margin-top: 6px; }
+        h1 { text-align: center; font-size: 21px; text-decoration: underline; margin: 44px 0 24px; }
+        .body { text-align: center; font-size: 18px; line-height: 1.7; white-space: pre-wrap; padding: 0 30px; }
+        .sign { width: 230px; margin: 80px auto 0 10mm; text-align: center; font-weight: bold; font-size: 17px; line-height: 1.5; }
+        .sign img { display: block; width: 170px; margin: 6px auto 0; }
       </style></head><body>
       <div class="header">${header}</div>
       <div class="bsd">בס"ד</div>
