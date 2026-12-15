@@ -111,6 +111,12 @@ const HEBREW_MONTH_NAMES: Record<string, string> = {
   'Adar II': "אדר ב'",
 };
 
+/** תאריך עברי באותיות, כמו במכתבים רשמיים: "י״ג כסלו תשפ״ז" */
+export async function getHebrewDateGematria(dateStr: string): Promise<string> {
+  const { HDate } = await dynamicImport('@hebcal/core');
+  return new HDate(new Date(`${dateStr}T00:00:00`)).renderGematriya(true);
+}
+
 /** תאריך עברי לתצוגה בלבד (למשל "20 באלול 5786"), לא לחישובים — פורמט פשוט בלי ניקוד. */
 export async function getHebrewDateLabel(dateStr: string): Promise<string> {
   const { HDate } = await dynamicImport('@hebcal/core');

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Search, UserPlus, Upload, Printer, Pencil, Trash2, Plus, Check, ArrowRight, Download } from 'lucide-react';
+import { Search, UserPlus, Upload, Printer, Pencil, Trash2, Plus, Check, ArrowRight, Download, FileText } from 'lucide-react';
+import { StudyCertificateModal } from '../components/StudyCertificateModal';
 import { Layout } from '../components/Layout';
 import { api } from '../lib/api';
 
@@ -802,6 +803,7 @@ function StudentFileView({ id }: { id: string }) {
     }
   };
   const [openYears, setOpenYears] = useState<Set<string>>(new Set());
+  const [showCertificate, setShowCertificate] = useState(false);
 
   const load = () =>
     api
@@ -846,10 +848,16 @@ function StudentFileView({ id }: { id: string }) {
         <Link to="/student-files" className="text-navy flex items-center gap-1">
           <ArrowRight size={18} /> חזרה לחיפוש
         </Link>
-        <button className="btn-primary" onClick={() => window.print()}>
-          <Printer size={18} /> הדפסת דוח
-        </button>
+        <div className="flex gap-2">
+          <button className="btn-outline" onClick={() => setShowCertificate(true)}>
+            <FileText size={18} /> אישור לימודים
+          </button>
+          <button className="btn-primary" onClick={() => window.print()}>
+            <Printer size={18} /> הדפסת דוח
+          </button>
+        </div>
       </div>
+      {showCertificate && <StudyCertificateModal studentId={id} onClose={() => setShowCertificate(false)} />}
 
       {/* כותרת לדוח המודפס */}
       <div className="hidden print:block mb-4">

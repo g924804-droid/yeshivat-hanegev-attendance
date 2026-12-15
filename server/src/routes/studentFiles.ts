@@ -14,6 +14,10 @@ import {
 import { FIELDS } from '../lib/airtableFields';
 import { prisma } from '../lib/prisma';
 import { getStudentLastDays } from '../lib/studentDepartures';
+import { getFullSchedule } from '../lib/scheduleData';
+import { lessonsForDate } from '../lib/scheduleRules';
+import { lessonPeriodCount } from '../lib/lessonPeriods';
+import { getHebrewDateGematria } from '../lib/holidays';
 import { requireAuth, requireStudentFilesAccess } from '../middleware/auth';
 import { sheetRows, parseCsv } from './expenses';
 import { isGivenName } from '../lib/givenNames';
@@ -406,6 +410,83 @@ router.get('/student/:id', async (req, res) => {
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'שגיאה בטעינת תיק התלמידה' });
+  }
+});
+
+/**
+ * אישור לימודים — כל מה שצריך כדי למלא אותו מראש מהנתונים שכבר קיימים: פרטים אישיים, שנה וכיתה,
+ * המסלולים עם השעות השבועיות (לפי מערכת השעות), ושכר הלימוד (סכום אישי, או לפי המגמה — חודשי או שנתי).
+ * הכול ניתן לעריכה במסך לפני ההדפסה. הלוגו והחותמת של הסמינר שמורים במסד הנתונים (לא בקוד — המאגר ציבורי).
+ */
+router.get('/studyCertificate/:id', async (req, res) => {
+  try {
+    const s = await airtableGetRecord(TABLES.students, req.params.id);
+    if (!s) return res.status(404).json({ error: 'התלמידה לא נמצאה' });
+    const name = studentName(s);
+    const trackIds = ((s.fields[FIELDS.students.track] as string[] | undefined) || []).filter(Boolean);
+    const today = new Date().toISOString().slice(0, 10);
+    const [tracks, { lessons }, profile, billing, prices, assets, hebrewDate] = await Promise.all([
+      airtableFetch(TABLES.tracks),
+      getFullSchedule(),
+      prisma.studentProfile.findUnique({ where: { studentId: s.id } }),
+      prisma.studentBilling.findMany({ where: { studentName: { in: [name, norm(s.fields['שם מלא'])].filter(Boolean) } } }),
+      prisma.trackPrice.findMany({ where: { trackId: { in: trackIds } } }),
+      prisma.certificateAsset.findMany({ where: { key: { in: ['seminar-logo', 'seminar-stamp', 'seminar-footer'] } } }),
+      getHebrewDateGematria(today).catch(() => ''),
+    ]);
+    const trackName = new Map(tracks.map((t) => [t.id, norm(t.fields[FIELDS.tracks.name])]));
+
+    // שעות שבועיות לכל מסלול — שעות לימוד (45 דק') בשבוע הנוכחי לפי מערכת השעות
+    const sunday = new Date(`${today}T00:00:00`);
+    sunday.setDate(sunday.getDate() - sunday.getDay());
+    const weekDates = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(sunday);
+      d.setDate(d.getDate() + i);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    });
+    const weeklyHours = (trackId: string) =>
+      weekDates.reduce(
+        (sum, date) => sum + lessonsForDate(lessons, date).filter((l) => (l.track || []).includes(trackId)).reduce((n, l) => n + lessonPeriodCount(l.time), 0),
+        0
+      );
+
+    const b = billing.find((x) => x.monthlyAmount > 0 || (x.annualAmount || 0) > 0) || billing[0];
+    const annualPrice = Math.max(0, ...prices.filter((p) => p.annual).map((p) => p.monthlyAmount));
+    const monthlyPrice = Math.max(0, ...prices.filter((p) => !p.annual).map((p) => p.monthlyAmount));
+    // מגמה עם מחיר שנתי — הסכום השנתי; אחרת החודשי, והשנתי = 12 תשלומים (כמו באישורים שהוצאו עד היום)
+    const monthly = annualPrice > 0 ? 0 : b?.monthlyAmount || monthlyPrice;
+    const payment = { monthly, annual: annualPrice > 0 ? b?.annualAmount || annualPrice : monthly * 12, annualOnly: annualPrice > 0 };
+
+    const toUrl = (key: string) => {
+      const a = assets.find((x) => x.key === key);
+      return a ? `data:${a.mime};base64,${Buffer.from(a.data).toString('base64')}` : '';
+    };
+    const cls = s.fields[FIELDS.students.className];
+    const trackNames = trackIds.map((id) => trackName.get(id) || '').filter(Boolean);
+    // אין שדה כיתה נפרד — הכיתה כתובה בשם המסלול ("קודש י״ג")
+    const classFromTrack = trackNames.map((n) => n.match(/(?:^|\s)(י["״׳'][א-ת])(?:\s|$)/)?.[1]).find(Boolean) || '';
+    res.json({
+      name,
+      idNumber: norm(s.fields['תעודת זהות']),
+      address: norm(s.fields['כתובת']),
+      city: norm(s.fields['עיר']),
+      year: norm(s.fields['שנה']),
+      className: (Array.isArray(cls) ? '' : norm(cls)) || classFromTrack,
+      specialty: norm(s.fields['התמחות']),
+      teachingStudies: profile?.teachingStudies || '',
+      schoolYear: schoolYearOfDate(today),
+      tracks: trackIds.map((id) => ({ name: trackName.get(id) || '', weeklyHours: weeklyHours(id) })).filter((t) => t.name),
+      payment,
+      hebrewDate,
+      logo: toUrl('seminar-logo'),
+      stamp: toUrl('seminar-stamp'),
+      footer: (() => {
+        const f = assets.find((x) => x.key === 'seminar-footer');
+        return f ? Buffer.from(f.data).toString('utf8') : '';
+      })(),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בהכנת אישור הלימודים' });
   }
 });
 
