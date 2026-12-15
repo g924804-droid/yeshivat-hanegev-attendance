@@ -36,6 +36,7 @@ const EMPTY = {
   // עובד כללי
   template: 'teacher',
   endDate: '',
+  trialPeriod: '',
   duties: '',
   payBasis: 'משכורת חודשית',
   salary: '',
@@ -44,7 +45,8 @@ const EMPTY = {
   restDay: 'שבת',
   pensionBody: '',
   pensionEmployee: '',
-  pensionEmployer: '',
+  pensionEmployerTagmulim: '',
+  pensionEmployerPitzuyim: '',
   pensionStart: '',
 };
 const PAY_BASIS = ['משכורת חודשית', 'שכר שעה', 'שכר יום', 'שכר שבוע', 'אחר'];
@@ -276,6 +278,15 @@ function GeneralFields({ form, set }: { form: typeof EMPTY; set: (k: keyof typeo
         <input type="date" className="input" value={form.endDate} onChange={(e) => set('endDate', e.target.value)} />
       </div>
       <div>
+        <label className="label">תקופת ניסיון / מלל נוסף לתקופת העבודה (לא חובה)</label>
+        <textarea
+          className="input min-h-[44px]"
+          value={form.trialPeriod}
+          onChange={(e) => set('trialPeriod', e.target.value)}
+          placeholder="למשל: תקופת ניסיון של חודשיים, עם אפשרות להארכה"
+        />
+      </div>
+      <div>
         <label className="label">תפקידיו העיקריים של העובד * (כל שורה סעיף)</label>
         <textarea
           className="input min-h-[60px]"
@@ -322,7 +333,9 @@ function GeneralFields({ form, set }: { form: typeof EMPTY; set: (k: keyof typeo
           <input className="input" placeholder="הגוף המקבל ושם התוכנית" value={form.pensionBody} onChange={(e) => set('pensionBody', e.target.value)} />
           <input type="date" className="input" title="תאריך תחילת התשלום" value={form.pensionStart} onChange={(e) => set('pensionStart', e.target.value)} />
           <input className="input" placeholder="% הפרשת העובד" value={form.pensionEmployee} onChange={(e) => set('pensionEmployee', e.target.value)} />
-          <input className="input" placeholder="% הפרשת המעביד" value={form.pensionEmployer} onChange={(e) => set('pensionEmployer', e.target.value)} />
+          <div />
+          <input className="input" placeholder="% מעביד — תגמולים" value={form.pensionEmployerTagmulim} onChange={(e) => set('pensionEmployerTagmulim', e.target.value)} />
+          <input className="input" placeholder="% מעביד — פיצויים" value={form.pensionEmployerPitzuyim} onChange={(e) => set('pensionEmployerPitzuyim', e.target.value)} />
         </div>
       </div>
       <div>

@@ -9,6 +9,7 @@ export type GeneralContractData = {
   address: string;
   startDate: string; // YYYY-MM-DD או ריק
   endDate: string; // YYYY-MM-DD או ריק = תקופה לא קצובה
+  trialPeriod?: string; // מלל חופשי — למשל "תקופת ניסיון של חודשיים, עם אפשרות להארכה"
   duties: string; // כל שורה תפקיד
   manager: string;
   payBasis: string; // משכורת חודשית / שכר שעה / שכר יום / אחר
@@ -18,7 +19,9 @@ export type GeneralContractData = {
   restDay: string;
   pensionBody: string;
   pensionEmployee: string;
-  pensionEmployer: string;
+  pensionEmployer: string; // חוזים ישנים — אחוז אחד למעביד
+  pensionEmployerTagmulim?: string;
+  pensionEmployerPitzuyim?: string;
   pensionStart: string;
   extraNotes: string;
 };
@@ -48,6 +51,7 @@ export function parseGeneralContractData(body: any): GeneralContractData {
     address: str(body?.address),
     startDate: date(body?.startDate),
     endDate: date(body?.endDate),
+    trialPeriod: str(body?.trialPeriod, 500),
     duties: str(body?.duties, 1500),
     manager: str(body?.manager),
     payBasis: PAY_BASIS_OPTIONS.includes(str(body?.payBasis)) ? str(body?.payBasis) : 'משכורת חודשית',
@@ -58,6 +62,8 @@ export function parseGeneralContractData(body: any): GeneralContractData {
     pensionBody: str(body?.pensionBody),
     pensionEmployee: str(body?.pensionEmployee, 20),
     pensionEmployer: str(body?.pensionEmployer, 20),
+    pensionEmployerTagmulim: str(body?.pensionEmployerTagmulim, 20),
+    pensionEmployerPitzuyim: str(body?.pensionEmployerPitzuyim, 20),
     pensionStart: date(body?.pensionStart),
     extraNotes: str(body?.extraNotes, 1000),
   };
@@ -123,6 +129,7 @@ export function generalContractHtml(
 
   <div class="sec"><div class="num">2</div><div>
     <b>תאריך תחילת העבודה:</b> ${blank(heDate(d.startDate), 30)}<br>${period}
+    ${d.trialPeriod ? `<br>${lines(d.trialPeriod).map(esc).join('<br>')}` : ''}
   </div></div>
 
   <div class="sec"><div class="num">3</div><div>
@@ -159,11 +166,16 @@ export function generalContractHtml(
   <div class="sec"><div class="num">9</div><div>
     <b>תשלומים בעבור תנאים סוציאליים שהעובד זכאי להם:</b>
     <table>
-      <tr><th>סוג התשלום</th><th>הגוף המקבל ושם התוכנית</th><th>אחוז הפרשה של העובד</th><th>אחוז הפרשה של המעביד</th><th>תאריך תחילת התשלום</th></tr>
-      <tr><td>פנסיה</td><td>${esc(d.pensionBody)}</td><td>${esc(d.pensionEmployee)}</td><td>${esc(d.pensionEmployer)}</td><td>${heDate(d.pensionStart)}</td></tr>
-      <tr><td>ביטוחים</td><td></td><td></td><td></td><td></td></tr>
-      <tr><td>חיסכון (קרן השתלמות)</td><td></td><td></td><td></td><td></td></tr>
-      <tr><td>אחר</td><td></td><td></td><td></td><td></td></tr>
+      <tr><th rowspan="2">סוג התשלום</th><th rowspan="2">הגוף המקבל ושם התוכנית</th><th rowspan="2">אחוז הפרשה של העובד</th><th colspan="2">אחוז הפרשה של המעביד</th><th rowspan="2">תאריך תחילת התשלום</th></tr>
+      <tr><th>תגמולים</th><th>פיצויים</th></tr>
+      <tr><td>פנסיה</td><td>${esc(d.pensionBody)}</td><td>${esc(d.pensionEmployee)}</td>${
+        d.pensionEmployerTagmulim || d.pensionEmployerPitzuyim || !d.pensionEmployer
+          ? `<td>${esc(d.pensionEmployerTagmulim || '')}</td><td>${esc(d.pensionEmployerPitzuyim || '')}</td>`
+          : `<td colspan="2">${esc(d.pensionEmployer)}</td>`
+      }<td>${heDate(d.pensionStart)}</td></tr>
+      <tr><td>ביטוחים</td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>חיסכון (קרן השתלמות)</td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>אחר</td><td></td><td></td><td></td><td></td><td></td></tr>
     </table>
   </div></div>
 
