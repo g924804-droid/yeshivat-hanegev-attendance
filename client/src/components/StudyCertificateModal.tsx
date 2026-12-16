@@ -88,23 +88,25 @@ export function StudyCertificateModal({ studentId, onClose }: { studentId: strin
     const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>אישור לימודים — ${esc(data.name)}</title>
       <style>
         @page { size: A4; margin: 14mm 20mm 18mm; }
-        body { font-family: 'David', Arial, sans-serif; color: #000; margin: 0; }
+        body { font-family: Calibri, Carlito, Arial, sans-serif; color: #000; margin: 0; }
         .bsd { text-align: right; font-size: 14px; }
-        .logo { text-align: center; margin-top: -4mm; }
-        .logo img { width: 46mm; }
-        .dates { text-align: left; font-size: 16px; line-height: 1.5; margin-top: 4mm; }
+        .top { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 2mm; }
+        .logo img { display: block; width: 46mm; }
+        .dates { text-align: left; font-size: 16px; line-height: 1.5; margin-top: 4mm; margin-right: auto; }
         h1 { text-align: center; font-size: 26px; font-weight: bold; text-decoration: underline; margin: 14mm 0 8mm; }
         .body { text-align: center; font-size: 19px; line-height: 1.9; }
-        .sign { width: 70mm; margin: 22mm auto 0 0; text-align: center; font-size: 18px; line-height: 1.6; }
+        .sign { width: 90mm; margin: 22mm auto 0 0; text-align: center; font-size: 18px; line-height: 1.6; }
         .sign img { display: block; width: 42mm; margin: 4mm auto 0; }
         .footer { position: fixed; bottom: 0; left: 0; right: 0; text-align: center; font-size: 12px; border-top: 1px solid #000; padding-top: 2mm; }
       </style></head><body>
       <div class="bsd">בס"ד</div>
-      ${data.logo ? `<div class="logo"><img src="${data.logo}" /></div>` : ''}
-      <div class="dates">${esc(dayLine)}<br>${now.toLocaleDateString('en-GB')}</div>
+      <div class="top">
+        ${data.logo ? `<div class="logo"><img src="${data.logo}" /></div>` : ''}
+        <div class="dates">${esc(dayLine)}<br>${now.toLocaleDateString('en-GB')}</div>
+      </div>
       <h1>אישור לימודים</h1>
       <div class="body">${body}</div>
-      <div class="sign">בכבוד רב,<br>סמינר הרב מאיר נתיבות${data.stamp ? `<img src="${data.stamp}" />` : ''}</div>
+      <div class="sign">בברכה,<br>סמינר הרב מאיר נתיבות<br>שע"י עמותת ישיבת הנגב${data.stamp ? `<img src="${data.stamp}" />` : ''}</div>
       ${data.footer ? `<div class="footer">${esc(data.footer)}</div>` : ''}
       </body></html>`;
     const iframe = document.createElement('iframe');
