@@ -529,7 +529,8 @@ router.get('/getAllReports', requireAdminOrAttendanceManager, async (req, res) =
     const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
     // עובדת "חודשי" (משכורת גלובלית) לא צריכה להגיש דוח שעות בכלל — השכר שלה לא תלוי בשעות.
     // לא נספרת כ"חסרה" ולא בסך העובדים הנדרשים, כדי שהתצוגה תשקף רק מי שבאמת צריכה להגיש.
-    const employees = await prisma.user.findMany({ where: { isActive: true, employmentType: { not: 'חודשי' } } });
+    // שימי לב: ב-SQL "not 'חודשי'" מדלג גם על עובדות בלי סוג העסקה (NULL) — לכן ה-OR.
+    const employees = await prisma.user.findMany({ where: { isActive: true, OR: [{ employmentType: null }, { employmentType: { not: 'חודשי' } }] } });
     const reports = await prisma.monthlyReport.findMany({
       where: { month },
       include: { employee: true, attachments: { select: ATTACHMENT_SELECT, orderBy: { createdAt: 'asc' } } },
