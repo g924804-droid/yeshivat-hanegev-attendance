@@ -78,6 +78,12 @@ const EVALUATION_ADMIN_IDS = [
 ];
 export const isEvaluationAdmin = (user: { id: string }) => EVALUATION_ADMIN_IDS.includes(user.id);
 
+/** צפייה בלבד בכל ההערכות (מעקב, קריאה, אקסל, דוחות לתלמידה) — בלי הפעלת החובה ובלי שליחת מיילים */
+const EVALUATION_VIEWER_IDS = [
+  'cmtg9k9qr00098fuyctrhloco', // הינדא גולדברג (נוספה לבקשת פנינה)
+];
+export const canViewAllEvaluations = (user: { id: string }) => isEvaluationAdmin(user) || EVALUATION_VIEWER_IDS.includes(user.id);
+
 /** כל התלמידות (בלי כפילויות) מתוך השיעורים של המורה */
 export function uniqueStudents(groups: LessonGroup[]): Map<string, string> {
   const m = new Map<string, string>();

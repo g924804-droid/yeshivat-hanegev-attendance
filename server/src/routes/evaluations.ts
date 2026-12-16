@@ -8,6 +8,7 @@ import {
   getEvaluationExempt,
   getEvaluationRequired,
   isEvaluationAdmin,
+  canViewAllEvaluations,
   evaluationGroupsResolver,
   isEvaluationRequired,
   nameKey,
@@ -45,7 +46,7 @@ router.get('/status', async (req, res) => {
     const acked = required
       ? await prisma.evaluationAck.findFirst({ where: { month: month!, userId: { in: await aliasIdsOf(req.user!) } } })
       : null;
-    res.json({ month, required, needsAck: required && !acked, isAdmin: isEvaluationAdmin(req.user!) });
+    res.json({ month, required, needsAck: required && !acked, isAdmin: canViewAllEvaluations(req.user!), canManage: isEvaluationAdmin(req.user!) });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'שגיאה' });
   }
@@ -191,7 +192,7 @@ async function adminData(month: string) {
 /** ניהול: מי מילאה וכמה, וכל ההערכות של החודש */
 router.get('/admin', async (req, res) => {
   try {
-    if (!isEvaluationAdmin(req.user!)) return res.status(403).json({ error: 'אין הרשאה' });
+    if (!canViewAllEvaluations(req.user!)) return res.status(403).json({ error: 'אין הרשאה' });
     const current = await getEvaluationMonth();
     const month = MONTH_RE.test(String(req.query.month || '')) ? String(req.query.month) : current;
     if (!month) return res.json({ month: null, current, teachers: [], evaluations: [] });
@@ -210,7 +211,7 @@ router.get('/admin', async (req, res) => {
 /** ניהול: אקסל עם כל הנתונים — גיליון הערכות וגיליון מעקב מורות */
 router.get('/admin/excel', async (req, res) => {
   try {
-    if (!isEvaluationAdmin(req.user!)) return res.status(403).json({ error: 'אין הרשאה' });
+    if (!canViewAllEvaluations(req.user!)) return res.status(403).json({ error: 'אין הרשאה' });
     const month = MONTH_RE.test(String(req.query.month || '')) ? String(req.query.month) : await getEvaluationMonth();
     if (!month) return res.status(400).json({ error: 'לא נבחר חודש' });
     const { rows, evaluations } = await adminData(month);

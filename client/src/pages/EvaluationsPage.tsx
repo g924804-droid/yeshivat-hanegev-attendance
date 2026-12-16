@@ -91,10 +91,10 @@ const thisMonth = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia
 
 export function EvaluationsPage() {
   // ניהול ההערכה — רק למי שהשרת מאשר (מיכל פיינהנדלר); כל השאר רואות רק את ההערכות שלהן
-  const [status, setStatus] = useState<{ required: boolean; isAdmin: boolean } | null>(null);
+  const [status, setStatus] = useState<{ required: boolean; isAdmin: boolean; canManage?: boolean } | null>(null);
   useEffect(() => {
     api
-      .get<{ required: boolean; isAdmin: boolean }>('/evaluations/status')
+      .get<{ required: boolean; isAdmin: boolean; canManage?: boolean }>('/evaluations/status')
       .then(setStatus)
       .catch(() => setStatus({ required: false, isAdmin: false }));
   }, []);
@@ -114,12 +114,12 @@ export function EvaluationsPage() {
               onClick={() => setTab(t)}
               className={`rounded-full px-4 py-1.5 text-sm font-medium border ${shownTab === t ? 'bg-navy text-white border-navy' : 'bg-white text-navy border-slate-300'}`}
             >
-              {t === 'mine' ? 'ההערכות שלי' : 'ניהול — מי מילאה'}
+              {t === 'mine' ? 'ההערכות שלי' : status.canManage ? 'ניהול — מי מילאה' : 'כל ההערכות'}
             </button>
           ))}
         </div>
       )}
-      {shownTab === 'admin' && isManager ? <AdminView /> : <TeacherView />}
+      {shownTab === 'admin' && isManager ? <AdminView canManage={!!status.canManage} /> : <TeacherView />}
     </Layout>
   );
 }
@@ -286,7 +286,8 @@ function TeacherView() {
   );
 }
 
-function AdminView() {
+/** canManage=false — צפייה בלבד: בלי הפעלת החובה, בלי שליחת מיילים */
+function AdminView({ canManage }: { canManage: boolean }) {
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newMonth, setNewMonth] = useState(thisMonth());
@@ -359,6 +360,7 @@ function AdminView() {
     <div className="space-y-4">
       {error && <div className="text-sm bg-red-50 text-red-700 rounded-xl px-4 py-2">{error}</div>}
       {notice && <div className="text-sm bg-green-50 text-green-800 rounded-xl px-4 py-2">{notice}</div>}
+      {canManage && (
       <div className="card space-y-2">
         <p className="font-bold text-navy">חובת הערכה כללית</p>
         {data?.current ? (
@@ -380,8 +382,9 @@ function AdminView() {
           </div>
         )}
       </div>
+      )}
 
-      <EmailPanel onSent={load} />
+      {canManage && <EmailPanel onSent={load} />}
 
       {!data ? (
         <p className="text-slate-400 text-center py-10 animate-pulse">טוען...</p>
@@ -434,7 +437,7 @@ function AdminView() {
                           הצגת ההערכות
                         </button>
                       )}
-                      {!t.ackAt && (
+                      {canManage && !t.ackAt && (
                         <button className="text-blue-700 text-xs hover:underline mr-3" disabled={resending === t.id} onClick={() => resend(t.id, t.name)}>
                           {resending === t.id ? 'שולח...' : 'שליחת המייל שוב'}
                         </button>
