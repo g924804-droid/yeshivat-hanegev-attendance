@@ -90,9 +90,9 @@ export function StudyCertificateModal({ studentId, onClose }: { studentId: strin
         @page { size: A4; margin: 14mm 20mm 18mm; }
         body { font-family: Calibri, Carlito, Arial, sans-serif; color: #000; margin: 0; }
         .bsd { text-align: right; font-size: 14px; }
-        .top { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 2mm; }
+        .top { display: flex; flex-direction: column; align-items: flex-end; margin-top: 2mm; } /* בעמוד מימין לשמאל: flex-end = צד שמאל */
         .logo img { display: block; width: 46mm; }
-        .dates { text-align: left; font-size: 16px; line-height: 1.5; margin-top: 4mm; margin-right: auto; }
+        .dates { text-align: left; font-size: 16px; line-height: 1.5; margin-top: 3mm; }
         h1 { text-align: center; font-size: 26px; font-weight: bold; text-decoration: underline; margin: 14mm 0 8mm; }
         .body { text-align: center; font-size: 19px; line-height: 1.9; }
         .sign { width: 90mm; margin: 22mm auto 0 0; text-align: center; font-size: 18px; line-height: 1.6; }
