@@ -490,6 +490,132 @@ router.get('/studyCertificate/:id', async (req, res) => {
   }
 });
 
+// ---------- מכתבי חובות ----------
+
+const DEBT_LETTER_TEMPLATE_KEY = 'debt-letter-template';
+
+/** נוסח ברירת המחדל — אפשר לערוך ולשמור מהמסך. {שם}, {ת"ז} ו-{פירוט החובות} מתמלאים לכל תלמידה */
+const DEFAULT_DEBT_LETTER = `לכבוד
+התלמידה {שם} תחי'
+ת"ז: {ת"ז}
+
+הנדון: השלמת חובות לקראת קבלת התעודה
+
+שלום רב,
+
+על פי הרישומים במוסדנו, נותרו לך החובות הבאים:
+{פירוט החובות}
+
+נבקשך להסדיר את החובות בהקדם האפשרי. קבלת התעודה מותנית בהסדרת כל החובות.
+
+כמו כן, לתשומת ליבך: על פי החלטת משרד החינוך, לאחר 6 שנים יהיה צורך להשלים קורסים נוספים לצורך קבלת התעודה.
+
+לבירורים ניתן לפנות למזכירות הסמינר.`;
+
+/**
+ * כל התלמידות (פעילות ובוגרות) שנשאר להן חוב — כספי (יתרה מהשנים שהוזנו, מטבלת התשלומים וחוב מהעבר)
+ * או לימודי (חובות לימודיים פתוחים בתיק / סימון "צריך השלמה"). למכתבים מרוכזים בלי לחפש תיק-תיק.
+ */
+router.get('/debtLetters', async (_req, res) => {
+  try {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+    const [students, profiles, years, debts, payments, assets, hebrewDate] = await Promise.all([
+      airtableFetch(TABLES.students),
+      prisma.studentProfile.findMany(),
+      prisma.studentYear.findMany(),
+      prisma.studentAcademicDebt.findMany({ where: { done: false }, orderBy: { createdAt: 'asc' } }),
+      airtableFetch(TABLES.payments),
+      prisma.certificateAsset.findMany({
+        where: { key: { in: ['seminar-logo', 'seminar-stamp', 'seminar-footer', DEBT_LETTER_TEMPLATE_KEY] } },
+      }),
+      getHebrewDateGematria(today).catch(() => ''),
+    ]);
+    const lastDays = await getStudentLastDays();
+    const profileById = new Map(profiles.map((p) => [p.studentId, p]));
+
+    // יתרה מטבלת התשלומים — לפי השם המלא (כמו בתיק עצמו)
+    const P = FIELDS.payments;
+    const liveByName = new Map<string, number>();
+    for (const p of payments) {
+      const n = norm(p.fields[P.fullName]);
+      if (!n) continue;
+      const owed = Math.max(0, num(p.fields[P.amountDue]) + num(p.fields[P.extra]) - num(p.fields[P.scholarship]));
+      const balance = Math.max(0, owed - num(p.fields[P.amountPaid]));
+      if (balance) liveByName.set(n, (liveByName.get(n) || 0) + balance);
+    }
+    const manualById = new Map<string, number>();
+    for (const y of years) manualById.set(y.studentId, (manualById.get(y.studentId) || 0) + Math.max(0, y.amountDue - y.amountPaid));
+    const debtsById = new Map<string, typeof debts>();
+    for (const d of debts) debtsById.set(d.studentId, [...(debtsById.get(d.studentId) || []), d]);
+
+    const nameFreq = nameFrequency(students);
+    const list = students
+      .map((s) => {
+        const name = studentName(s);
+        const p = profileById.get(s.id);
+        const nameKeys = [...new Set([name, norm(s.fields['שם מלא'])].filter((n) => n.split(' ').length > 1))];
+        const live = nameKeys.reduce((sum, n) => sum + (liveByName.get(n) || 0), 0);
+        const balance = Math.round(((manualById.get(s.id) || 0) + live + (p?.openingDebt || 0)) * 100) / 100;
+        const academic = (debtsById.get(s.id) || []).map((d) => ({ subject: d.subject, schoolYear: d.schoolYear || '', description: d.description || '' }));
+        return {
+          id: s.id,
+          name,
+          sortKey: familySortKey(s, nameFreq),
+          idNumber: norm(s.fields['תעודת זהות']),
+          address: norm(s.fields['כתובת']),
+          city: norm(s.fields['עיר']),
+          status: p?.status === 'בוגרת' ? 'בוגרת' : lastDays.has(s.id) ? 'הפסיקה ללמוד' : p?.status || 'פעילה',
+          gradYear: p?.gradYear || '',
+          balance,
+          academic,
+          // סימון "צריך השלמה" ב-Airtable בלי פירוט בתיק
+          needsCompletion: norm(s.fields['צריך השלמה']) === 'Yes' && !academic.length,
+        };
+      })
+      .filter((s) => s.name && (s.balance > 0 || s.academic.length || s.needsCompletion))
+      .sort((a, b) => a.sortKey[0].localeCompare(b.sortKey[0], 'he') || a.sortKey[1].localeCompare(b.sortKey[1], 'he'))
+      .map(({ sortKey, ...r }) => r);
+
+    const asset = (key: string) => assets.find((x) => x.key === key);
+    const toUrl = (key: string) => {
+      const a = asset(key);
+      return a ? `data:${a.mime};base64,${Buffer.from(a.data).toString('base64')}` : '';
+    };
+    const text = (key: string) => {
+      const a = asset(key);
+      return a ? Buffer.from(a.data).toString('utf8') : '';
+    };
+    res.json({
+      students: list,
+      template: text(DEBT_LETTER_TEMPLATE_KEY) || DEFAULT_DEBT_LETTER,
+      defaultTemplate: DEFAULT_DEBT_LETTER,
+      hebrewDate,
+      logo: toUrl('seminar-logo'),
+      stamp: toUrl('seminar-stamp'),
+      footer: text('seminar-footer'),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בטעינת רשימת החובות' });
+  }
+});
+
+/** שמירת נוסח מכתב החובות (נשמר לפעם הבאה) */
+router.put('/debtLetterTemplate', async (req, res) => {
+  try {
+    const text = String(req.body?.text ?? '').slice(0, 5000);
+    if (!text.trim()) return res.status(400).json({ error: 'הנוסח ריק' });
+    const data = Buffer.from(text, 'utf8');
+    await prisma.certificateAsset.upsert({
+      where: { key: DEBT_LETTER_TEMPLATE_KEY },
+      create: { key: DEBT_LETTER_TEMPLATE_KEY, data, mime: 'text/plain; charset=utf-8' },
+      update: { data },
+    });
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בשמירת הנוסח' });
+  }
+});
+
 /** שמירת פרטים אישיים (ב-Airtable) + סטטוס/מחזור/הערות (אצלנו) */
 router.put('/student/:id', async (req, res) => {
   try {

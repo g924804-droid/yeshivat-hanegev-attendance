@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Search, UserPlus, Upload, Printer, Pencil, Trash2, Plus, Check, ArrowRight, Download, FileText } from 'lucide-react';
 import { StudyCertificateModal } from '../components/StudyCertificateModal';
+import { DebtLettersModal } from '../components/DebtLettersModal';
 import { Layout } from '../components/Layout';
 import { api } from '../lib/api';
 
@@ -108,6 +109,7 @@ function StudentSearch() {
   const [showImport, setShowImport] = useState(false);
   const [showPayImport, setShowPayImport] = useState(false);
   const [showGradesImport, setShowGradesImport] = useState(false);
+  const [showDebtLetters, setShowDebtLetters] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -175,6 +177,9 @@ function StudentSearch() {
           <button className="btn-outline" onClick={() => setShowGradesImport(true)}>
             <Upload size={18} /> ייבוא ציונים
           </button>
+          <button className="btn-outline" onClick={() => setShowDebtLetters(true)}>
+            <FileText size={18} /> מכתבי חובות
+          </button>
         </div>
       </div>
 
@@ -230,6 +235,7 @@ function StudentSearch() {
       {showImport && <ImportModal onClose={() => setShowImport(false)} onDone={() => setReload((n) => n + 1)} />}
       {showPayImport && <PaymentsImportModal onClose={() => setShowPayImport(false)} />}
       {showGradesImport && <GradesImportModal onClose={() => setShowGradesImport(false)} />}
+      {showDebtLetters && <DebtLettersModal onClose={() => setShowDebtLetters(false)} />}
     </Layout>
   );
 }
