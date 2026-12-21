@@ -56,6 +56,7 @@ export function DebtLettersModal({ onClose }: { onClose: () => void }) {
   const [savedTemplate, setSavedTemplate] = useState('');
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
+  const [gradYear, setGradYear] = useState(''); // מחזור (שנת סיום); '-' = בלי מחזור
   const [kind, setKind] = useState<'' | 'money' | 'study'>('');
   const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
 
@@ -75,9 +76,11 @@ export function DebtLettersModal({ onClose }: { onClose: () => void }) {
     () =>
       (data?.students || [])
         .filter((s) => !status || s.status === status)
+        .filter((s) => !gradYear || (gradYear === '-' ? !s.gradYear : s.gradYear === gradYear))
         .filter((s) => (kind === 'money' ? hasMoney(s) : kind === 'study' ? hasStudy(s) : true)),
-    [data, status, kind]
+    [data, status, gradYear, kind]
   );
+  const gradYears = useMemo(() => [...new Set((data?.students || []).map((s) => s.gradYear).filter(Boolean))].sort(), [data]);
   const chosen = shown.filter((s) => !unchecked.has(s.id));
   const toggle = (id: string) =>
     setUnchecked((u) => {
@@ -177,6 +180,15 @@ export function DebtLettersModal({ onClose }: { onClose: () => void }) {
                 <option value="בוגרת">בוגרות</option>
                 <option value="הפסיקה ללמוד">הפסיקו ללמוד</option>
               </select>
+              <select className="input w-auto" value={gradYear} onChange={(e) => setGradYear(e.target.value)} title="מחזור — שנת הסיום">
+                <option value="">כל המחזורים</option>
+                {gradYears.map((y) => (
+                  <option key={y} value={y}>
+                    מחזור {y}
+                  </option>
+                ))}
+                {(data.students || []).some((s) => !s.gradYear) && <option value="-">בלי מחזור</option>}
+              </select>
               <select className="input w-auto" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
                 <option value="">חוב כספי או לימודי</option>
                 <option value="money">רק חוב כספי</option>
@@ -218,7 +230,7 @@ export function DebtLettersModal({ onClose }: { onClose: () => void }) {
                       </td>
                       <td className="py-2 px-2 text-slate-600">
                         {s.status}
-                        {s.status === 'בוגרת' && s.gradYear ? ` ${s.gradYear}` : ''}
+                        {s.gradYear ? ` · מחזור ${s.gradYear}` : ''}
                       </td>
                       <td className="py-2 px-2">{hasMoney(s) ? <b className="text-red-700">{money(s.balance)} ₪</b> : '—'}</td>
                       <td className="py-2 px-2 text-slate-700">
