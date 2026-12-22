@@ -47,6 +47,7 @@ type ReportRow = {
     employmentType?: string | null;
     employeeStatus?: string | null;
     lastWorkMonth?: string | null;
+    statusSince?: string | null;
     bankAccountHolder?: string | null;
     bankName?: string | null;
     bankBranch?: string | null;
@@ -69,6 +70,7 @@ type MissingEmployee = {
   employmentType?: string | null;
   employeeStatus?: string | null;
   lastWorkMonth?: string | null;
+  statusSince?: string | null;
 };
 
 /** שורה בטבלת הדוחות: עובד/ת עם דוח, או בלי דוח בכלל החודש ("חסר"). */
@@ -80,6 +82,7 @@ type EmployeeRow = {
   employmentType?: string | null;
   employeeStatus?: string | null;
   lastWorkMonth?: string | null;
+  statusSince?: string | null;
   status: 'חסר' | ReportRow['status'];
   report: ReportRow | null;
 };
@@ -270,7 +273,8 @@ function ReportsTab() {
   // כל העובדים בטבלה אחת — כולל מי שעוד לא התחיל/ה דוח — לפי א'-ב' של שם המשפחה
   // עובדים בחופשה / לא פעילים — מוסתרים כברירת מחדל (ובכל מקרה בסוף הרשימה)
   const [showOnLeave, setShowOnLeave] = useState(false);
-  const onLeaveCount = useMemo(() => [...reports.map((r) => r.employee), ...missing].filter((e) => !isWorking(e)).length, [reports, missing]);
+  // בחופשת לידה / חל"ת / מחלה — מוצגות תמיד (עם תגית); מוסתרים רק לא פעילים / סיום העסקה
+  const onLeaveCount = useMemo(() => [...reports.map((r) => r.employee), ...missing].filter((e) => !isEmployed(e)).length, [reports, missing]);
   const rows = useMemo<EmployeeRow[]>(
     () =>
       [
@@ -281,11 +285,12 @@ function ReportsTab() {
           department: r.employee.department,
           employeeStatus: r.employee.employeeStatus,
           lastWorkMonth: r.employee.lastWorkMonth,
+          statusSince: r.employee.statusSince,
           status: r.status,
           report: r,
         })),
         ...missing.map((m) => ({ ...m, status: 'חסר' as const, report: null })),
-      ].sort((a, b) => Number(!isWorking(a)) - Number(!isWorking(b)) || compareByFamilyName(a, b)),
+      ].sort((a, b) => Number(!isEmployed(a)) - Number(!isEmployed(b)) || compareByFamilyName(a, b)),
     [reports, missing]
   );
   const departments = useMemo(() => [...new Set(rows.map((r) => r.department || ''))].sort((a, b) => a.localeCompare(b, 'he')), [rows]);
@@ -293,7 +298,7 @@ function ReportsTab() {
   const shownRows = useMemo(
     () =>
       deptRows.filter(
-        (r) => r.name.includes(search.trim()) && (statusFilter === 'הכל' || r.status === statusFilter) && (showOnLeave || isWorking(r))
+        (r) => r.name.includes(search.trim()) && (statusFilter === 'הכל' || r.status === statusFilter) && (showOnLeave || isEmployed(r))
       ),
     [deptRows, search, statusFilter, showOnLeave]
   );
@@ -467,7 +472,7 @@ function ReportsTab() {
         {onLeaveCount > 0 && (
           <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
             <input type="checkbox" checked={showOnLeave} onChange={(e) => setShowOnLeave(e.target.checked)} />
-            גם בחופשה / לא פעילים ({onLeaveCount})
+            גם לא פעילים / סיום העסקה ({onLeaveCount})
           </label>
         )}
         {STATUS_FILTERS.map((st) => (
@@ -530,6 +535,12 @@ function ReportsTab() {
                         <span className="font-bold text-navy">{familyName(row.name, row.lastName)}</span>{' '}
                         <span className="text-slate-600">{givenName(row.name, row.lastName)}</span>
                       </div>
+                      {!isWorking(row) && isEmployed(row) && (
+                        <div className="mt-1 inline-block badge bg-amber-100 text-amber-800 text-xs ml-1">
+                          {row.employeeStatus}
+                          {row.statusSince ? ` מ-${row.statusSince.split('-').reverse().join('/')}` : ''}
+                        </div>
+                      )}
                       {row.lastWorkMonth === month && (
                         <div className="mt-1 inline-block bg-red-100 border border-red-300 text-red-800 text-xs font-bold rounded-lg px-2 py-0.5 ml-1">
                           🔚 החודש האחרון
