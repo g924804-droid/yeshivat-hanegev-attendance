@@ -603,6 +603,18 @@ function ExportModal({
   const [busy, setBusy] = useState<'excel' | 'pdf' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // חודש אחד או כל החודשים ("none" = הוצאות בלי תאריך)
+  const [month, setMonth] = useState('');
+  const [months, setMonths] = useState<string[]>([]);
+  useEffect(() => {
+    api
+      .get<{ months: string[] }>('/expenses/exportMonths', { year })
+      .then((r) => setMonths(r.months))
+      .catch(() => setMonths([]));
+  }, [year]);
+  const monthName = (m: string) =>
+    m ? new Date(`${m}-01T00:00:00`).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' }) : 'בלי תאריך';
+  const suffix = month ? ` ${month === 'none' ? 'בלי תאריך' : month}` : '';
   const toggle = (set: Set<string>, setter: (s: Set<string>) => void, key: string) => {
     const n = new Set(set);
     n.has(key) ? n.delete(key) : n.add(key);
@@ -615,6 +627,7 @@ function ExportModal({
       p.set('categoryIds', currentCategoryId);
       p.set('expenseIds', selectedIds.join(','));
     } else p.set('categoryIds', Array.from(cats).join(','));
+    if (month) p.set('month', month);
     return p;
   }
 
@@ -626,7 +639,7 @@ function ExportModal({
       const p = query();
       p.set('columns', Array.from(cols).join(','));
       p.set('summary', summary ? '1' : '0');
-      await download(`/api/expenses/exportExcel?${p}`, `הוצאות ${year}.xlsx`);
+      await download(`/api/expenses/exportExcel?${p}`, `הוצאות ${year}${suffix}.xlsx`);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -638,7 +651,7 @@ function ExportModal({
     setError(null);
     setNote(null);
     try {
-      await download(`/api/expenses/exportByType?${query()}`, `הוצאות לפי סוג ${year}.xlsx`);
+      await download(`/api/expenses/exportByType?${query()}`, `הוצאות לפי סוג ${year}${suffix}.xlsx`);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -652,7 +665,7 @@ function ExportModal({
     try {
       const p = query();
       p.set('kinds', Array.from(kinds).join(','));
-      const res = await download(`/api/expenses/printFiles?${p}`, `חשבוניות ${year}.pdf`);
+      const res = await download(`/api/expenses/printFiles?${p}`, `חשבוניות ${year}${suffix}.pdf`);
       const included = Number(res.headers.get('X-Files-Included') || 0);
       const missing = Number(res.headers.get('X-Files-Missing') || 0);
       setNote(
@@ -707,6 +720,17 @@ function ExportModal({
               </button>
             </div>
           )}
+          <label className="flex items-center gap-2 pt-1">
+            <span className="font-bold text-navy">חודש:</span>
+            <select className="input w-auto" value={month} onChange={(e) => setMonth(e.target.value)}>
+              <option value="">כל החודשים</option>
+              {months.map((m) => (
+                <option key={m || 'none'} value={m || 'none'}>
+                  {monthName(m)}
+                </option>
+              ))}
+            </select>
+          </label>
         </section>
 
         <section className="space-y-2 border-t pt-3">

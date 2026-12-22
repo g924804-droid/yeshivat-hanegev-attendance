@@ -785,12 +785,30 @@ async function loadForExport(query: any, withFileData = false) {
       },
     },
   });
+  // חודש אחד בלבד (YYYY-MM; "none" = בלי תאריך) — ריק = כל החודשים
+  const month = String(query.month || '');
+  const inMonth = (e: { groupMonth: string }) => !month || e.groupMonth === (month === 'none' ? '' : month);
   const selected = all
     .filter((c) => !categoryIds.length || categoryIds.includes(c.id))
-    .map((c) => ({ ...c, expenses: orderExpensesByDate(expenseIds.length ? c.expenses.filter((e) => expenseIds.includes(e.id)) : c.expenses) }))
-    .filter((c) => !expenseIds.length || c.expenses.length);
+    .map((c) => ({
+      ...c,
+      expenses: orderExpensesByDate(expenseIds.length ? c.expenses.filter((e) => expenseIds.includes(e.id)) : c.expenses).filter(inMonth),
+    }))
+    .filter((c) => (!expenseIds.length && !month) || c.expenses.length);
   return { year, all, selected, filteredRows: expenseIds.length > 0 };
 }
+
+/** החודשים שיש בהם הוצאות בשנה — לבחירת חודש בייצוא */
+router.get('/exportMonths', async (req, res) => {
+  try {
+    const { all } = await loadForExport({ year: req.query.year });
+    const months = new Set<string>();
+    for (const c of all) for (const e of orderExpensesByDate(c.expenses)) months.add(e.groupMonth);
+    res.json({ months: [...months].sort() });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה' });
+  }
+});
 
 router.get('/exportExcel', async (req, res) => {
   try {
