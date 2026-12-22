@@ -55,6 +55,9 @@ type ReportRow = {
 };
 
 /** פעיל/ה בפועל — לא סומן "לא פעיל" ולא בחופשת לידה / מחלה / סיום העסקה */
+/** עדיין מועסק/ת — כולל חופשת לידה / חל"ת / מחלה (נשארים ברשימת העובדים); לא: לא פעיל או סיום העסקה */
+const isEmployed = (e: { isActive?: boolean; employeeStatus?: string | null }) => e.isActive !== false && e.employeeStatus !== 'סיום העסקה';
+
 const isWorking = (e: { isActive?: boolean; employeeStatus?: string | null }) =>
   e.isActive !== false && (!e.employeeStatus || e.employeeStatus === 'פעיל');
 
@@ -800,8 +803,8 @@ function EmployeesTab() {
       employees
         .filter((e) => !departmentFilter || e.department === departmentFilter)
         .filter((e) => !workAreaFilter || e.workArea === workAreaFilter)
-        .filter((e) => activeFilter === 'all' || (activeFilter === 'active') === isWorking(e))
-        .sort((a, b) => Number(!isWorking(a)) - Number(!isWorking(b)) || compareByFamilyName(a, b)),
+        .filter((e) => activeFilter === 'all' || (activeFilter === 'active') === isEmployed(e))
+        .sort((a, b) => Number(!isEmployed(a)) - Number(!isEmployed(b)) || compareByFamilyName(a, b)),
     [employees, departmentFilter, workAreaFilter, activeFilter]
   );
 
@@ -873,8 +876,8 @@ function EmployeesTab() {
             ))}
           </select>
           <select className="input w-auto" value={activeFilter} onChange={(e) => setActiveFilter(e.target.value as 'active' | 'inactive' | 'all')}>
-            <option value="active">פעילים ({employees.filter(isWorking).length})</option>
-            <option value="inactive">לא פעילים / בחופשה ({employees.filter((e) => !isWorking(e)).length})</option>
+            <option value="active">פעילים, כולל בחופשה ({employees.filter(isEmployed).length})</option>
+            <option value="inactive">לא פעילים / סיום העסקה ({employees.filter((e) => !isEmployed(e)).length})</option>
             <option value="all">כולם</option>
           </select>
         </div>
@@ -968,7 +971,7 @@ function EmployeesTab() {
                     {isWorking(e) ? (
                       'כן'
                     ) : (
-                      <span className="text-slate-500">
+                      <span className={isEmployed(e) ? 'badge bg-amber-100 text-amber-800' : 'text-slate-500'}>
                         {!e.isActive ? 'לא' : e.employeeStatus}
                         {e.isActive && e.statusSince ? ` מ-${e.statusSince.split('-').reverse().join('/')}` : ''}
                       </span>
