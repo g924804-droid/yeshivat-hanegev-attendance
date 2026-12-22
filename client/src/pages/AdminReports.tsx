@@ -28,6 +28,7 @@ type ReportRow = {
   pendingReceipts: number;
   specialRateDetails: { date: string; hours: number; notes: string | null }[];
   employeeNote: string | null;
+  adminNote?: string | null;
   attachments: { id: string; fileName: string; fileMime: string }[];
   submittedAt: string | null;
   submittedAtEstimated: boolean;
@@ -45,6 +46,7 @@ type ReportRow = {
     role?: string;
     employmentType?: string | null;
     employeeStatus?: string | null;
+    lastWorkMonth?: string | null;
     bankAccountHolder?: string | null;
     bankName?: string | null;
     bankBranch?: string | null;
@@ -56,7 +58,15 @@ type ReportRow = {
 const isWorking = (e: { isActive?: boolean; employeeStatus?: string | null }) =>
   e.isActive !== false && (!e.employeeStatus || e.employeeStatus === 'פעיל');
 
-type MissingEmployee = { id: string; name: string; lastName: string | null; department: string | null; employmentType?: string | null; employeeStatus?: string | null };
+type MissingEmployee = {
+  id: string;
+  name: string;
+  lastName: string | null;
+  department: string | null;
+  employmentType?: string | null;
+  employeeStatus?: string | null;
+  lastWorkMonth?: string | null;
+};
 
 /** שורה בטבלת הדוחות: עובד/ת עם דוח, או בלי דוח בכלל החודש ("חסר"). */
 type EmployeeRow = {
@@ -66,6 +76,7 @@ type EmployeeRow = {
   department: string | null;
   employmentType?: string | null;
   employeeStatus?: string | null;
+  lastWorkMonth?: string | null;
   status: 'חסר' | ReportRow['status'];
   report: ReportRow | null;
 };
@@ -97,6 +108,9 @@ type Employee = {
   dailyTravelCost: number | null;
   monthlyBusPass: number | null;
   employeeStatus: string;
+  statusSince?: string | null;
+  lastWorkMonth?: string | null;
+  noHoursReport?: boolean;
   sundayHours: number | null;
   mondayHours: number | null;
   tuesdayHours: number | null;
@@ -211,6 +225,8 @@ function ReportsTab() {
   const [missing, setMissing] = useState<MissingEmployee[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('הכל');
+  const [deptFilter, setDeptFilter] = useUrlState('dept', '');
+  const [noteFor, setNoteFor] = useState<{ report: ReportRow; name: string } | null>(null);
   const [pendingReceipts, setPendingReceipts] = useState<PendingReceipts[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [busy, setBusy] = useState(false);
@@ -261,6 +277,7 @@ function ReportsTab() {
           lastName: r.employee.lastName,
           department: r.employee.department,
           employeeStatus: r.employee.employeeStatus,
+          lastWorkMonth: r.employee.lastWorkMonth,
           status: r.status,
           report: r,
         })),
@@ -268,12 +285,14 @@ function ReportsTab() {
       ].sort((a, b) => Number(!isWorking(a)) - Number(!isWorking(b)) || compareByFamilyName(a, b)),
     [reports, missing]
   );
+  const departments = useMemo(() => [...new Set(rows.map((r) => r.department || ''))].sort((a, b) => a.localeCompare(b, 'he')), [rows]);
+  const deptRows = useMemo(() => rows.filter((r) => !deptFilter || (r.department || '') === (deptFilter === '-' ? '' : deptFilter)), [rows, deptFilter]);
   const shownRows = useMemo(
     () =>
-      rows.filter(
+      deptRows.filter(
         (r) => r.name.includes(search.trim()) && (statusFilter === 'הכל' || r.status === statusFilter) && (showOnLeave || isWorking(r))
       ),
-    [rows, search, statusFilter, showOnLeave]
+    [deptRows, search, statusFilter, showOnLeave]
   );
 
   useEffect(() => {
@@ -332,7 +351,7 @@ function ReportsTab() {
     setBusy(true);
     setExportError(null);
     try {
-      let r = await api.get<{ url: string; filename: string; jobId?: string }>(endpoint, { month });
+      let r = await api.get<{ url: string; filename: string; jobId?: string }>(endpoint, { month, department: deptFilter || undefined });
       // קובץ גדול נבנה ברקע בשרת — בודקים כל כמה שניות אם הוא מוכן (עד 10 דקות)
       if (r.jobId) {
         const jobId = r.jobId;
@@ -429,6 +448,19 @@ function ReportsTab() {
           <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input className="input pr-9" placeholder="חיפוש לפי שם..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
+        <select
+          className="input w-auto"
+          value={deptFilter}
+          onChange={(e) => setDeptFilter(e.target.value)}
+          title="סינון לפי מחלקה — חל גם על כפתורי ההורדה למעלה"
+        >
+          <option value="">כל המחלקות</option>
+          {departments.map((d) => (
+            <option key={d || '-'} value={d || '-'}>
+              {d || 'בלי מחלקה'}
+            </option>
+          ))}
+        </select>
         {onLeaveCount > 0 && (
           <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
             <input type="checkbox" checked={showOnLeave} onChange={(e) => setShowOnLeave(e.target.checked)} />
@@ -443,7 +475,7 @@ function ReportsTab() {
               statusFilter === st ? 'bg-navy text-white border-navy' : `${st === 'הכל' ? 'bg-white text-slate-600' : STATUS_STYLE[st]} border-transparent`
             }`}
           >
-            {st} ({st === 'הכל' ? rows.length : rows.filter((r) => r.status === st).length})
+            {st} ({st === 'הכל' ? deptRows.length : deptRows.filter((r) => r.status === st).length})
           </button>
         ))}
       </div>
@@ -495,6 +527,11 @@ function ReportsTab() {
                         <span className="font-bold text-navy">{familyName(row.name, row.lastName)}</span>{' '}
                         <span className="text-slate-600">{givenName(row.name, row.lastName)}</span>
                       </div>
+                      {row.lastWorkMonth === month && (
+                        <div className="mt-1 inline-block bg-red-100 border border-red-300 text-red-800 text-xs font-bold rounded-lg px-2 py-0.5 ml-1">
+                          🔚 החודש האחרון
+                        </div>
+                      )}
                       {(r ? r.employee.employmentType : row.employmentType) === 'נגד קבלה' && (
                         <div className="mt-1 inline-block bg-violet-600 text-white text-xs font-bold rounded-lg px-2 py-0.5" title="השכר לפי הקבלות — אין להתייחס לדוח הנוכחות">
                           💳 בקבלות — לא לשכר
@@ -556,6 +593,11 @@ function ReportsTab() {
                     </td>
                     <td className="text-slate-500">{row.department || '—'}</td>
                     <td>
+                      {r?.adminNote && (
+                        <div className="mb-1 text-xs text-right bg-sky-50 border border-sky-300 rounded-lg px-2 py-1 max-w-[220px] whitespace-pre-wrap">
+                          <b className="text-navy">הערת מזכירות:</b> {r.adminNote}
+                        </div>
+                      )}
                       <span className={`badge ${STATUS_STYLE[row.status]}`}>{row.status === 'חסר' ? 'לא התחיל/ה' : row.status}</span>
                     </td>
                     <td className="font-medium">
@@ -640,6 +682,15 @@ function ReportsTab() {
                             <Printer size={14} /> {printingId === row.id ? 'מכין...' : 'הדפסה'}
                           </button>
                         )}
+                        {r && (
+                          <button
+                            className="btn-outline text-xs py-1 px-2"
+                            onClick={() => setNoteFor({ report: r, name: row.name })}
+                            title="הערה שתופיע בהדפסת הדוח ובסיכום"
+                          >
+                            <MessageSquareText size={14} /> {r.adminNote ? 'עריכת הערה' : 'הערה'}
+                          </button>
+                        )}
                         {r?.status === 'הוגש' && (
                           <button className="btn-gold text-xs py-1 px-2" onClick={() => approve(r.id)}>
                             <CheckCircle2 size={14} /> אשר
@@ -673,6 +724,17 @@ function ReportsTab() {
         </table>
         {shownRows.length === 0 && <p className="text-center text-slate-400 py-6">אין עובדים להצגה</p>}
       </div>
+      {noteFor && (
+        <AdminNoteModal
+          report={noteFor.report}
+          name={noteFor.name}
+          onClose={() => setNoteFor(null)}
+          onSaved={() => {
+            setNoteFor(null);
+            load();
+          }}
+        />
+      )}
       <div className="mt-2">
         {pendingReceipts.length > 0 && (
           <p className="text-sky-800 text-sm mt-2">
@@ -883,6 +945,16 @@ function EmployeesTab() {
                   <td className="py-2 text-right pr-4">
                     <span className="font-bold text-navy">{familyName(e.name, e.lastName)}</span>{' '}
                     <span className="text-slate-600">{givenName(e.name, e.lastName)}</span>
+                    {e.noHoursReport && (
+                      <span className="badge bg-violet-100 text-violet-800 text-[10px] mr-1" title="מופיע/ה ברשימת העובדים, אבל לא בדוחות השעות">
+                        לא חייב/ת דוח שעות
+                      </span>
+                    )}
+                    {e.lastWorkMonth && (
+                      <span className="badge bg-red-100 text-red-800 text-[10px] mr-1">
+                        🔚 חודש אחרון: {e.lastWorkMonth.split('-').reverse().join('/')}
+                      </span>
+                    )}
                     {e.noMonthlyReminder && (
                       <span className="badge bg-slate-100 text-slate-500 text-[10px] mr-1" title="לא מקבל/ת את מייל התזכורת החודשית">
                         <MailX size={10} className="inline" /> בלי תזכורת
@@ -893,7 +965,14 @@ function EmployeesTab() {
                   <td>{e.department || '—'}</td>
                   <td>{e.workArea || '—'}</td>
                   <td>
-                    {isWorking(e) ? 'כן' : <span className="text-slate-500">{!e.isActive ? 'לא' : e.employeeStatus}</span>}
+                    {isWorking(e) ? (
+                      'כן'
+                    ) : (
+                      <span className="text-slate-500">
+                        {!e.isActive ? 'לא' : e.employeeStatus}
+                        {e.isActive && e.statusSince ? ` מ-${e.statusSince.split('-').reverse().join('/')}` : ''}
+                      </span>
+                    )}
                   </td>
                   <td>
                     {employeeContracts.length > 0 ? (
@@ -1111,6 +1190,9 @@ function EditEmployeeModal({
     dailyTravelCost: employee.dailyTravelCost ?? '',
     monthlyBusPass: employee.monthlyBusPass ?? '',
     employeeStatus: employee.employeeStatus,
+    statusSince: employee.statusSince || '',
+    lastWorkMonth: employee.lastWorkMonth || '',
+    noHoursReport: !!employee.noHoursReport,
     sundayHours: employee.sundayHours ?? '',
     mondayHours: employee.mondayHours ?? '',
     tuesdayHours: employee.tuesdayHours ?? '',
@@ -1142,6 +1224,8 @@ function EditEmployeeModal({
         department: form.department || null,
         workArea: form.workArea || null,
         viewDepartment: form.viewDepartment || null,
+        statusSince: form.employeeStatus !== 'פעיל' && form.statusSince ? form.statusSince : null,
+        lastWorkMonth: form.lastWorkMonth || null,
         idNumber: form.idNumber || null,
         employmentType: form.employmentType || null,
         dailyTravelCost: form.dailyTravelCost === '' ? null : Number(form.dailyTravelCost),
@@ -1232,9 +1316,36 @@ function EditEmployeeModal({
             <select className="input" value={form.employeeStatus} onChange={(e) => setField('employeeStatus', e.target.value)}>
               <option value="פעיל">פעיל</option>
               <option value="חופשת לידה">חופשת לידה</option>
+              <option value='חל"ת'>חל"ת</option>
               <option value="מחלה">מחלה</option>
               <option value="סיום העסקה">סיום העסקה</option>
             </select>
+          </div>
+          {form.employeeStatus !== 'פעיל' && (
+            <div>
+              <label className="label">
+                {form.employeeStatus === 'חופשת לידה'
+                  ? 'תאריך יציאה לחופשת לידה'
+                  : form.employeeStatus === 'חל"ת'
+                    ? 'תאריך יציאה לחל"ת'
+                    : form.employeeStatus === 'סיום העסקה'
+                      ? 'תאריך סיום העסקה'
+                      : 'מתאריך'}
+              </label>
+              <input type="date" className="input" value={form.statusSince} onChange={(e) => setField('statusSince', e.target.value)} />
+            </div>
+          )}
+          <div>
+            <label className="label">החודש האחרון של העובד/ת (לא חובה)</label>
+            <div className="flex gap-1">
+              <input type="month" className="input" value={form.lastWorkMonth} onChange={(e) => setField('lastWorkMonth', e.target.value)} />
+              {form.lastWorkMonth && (
+                <button type="button" className="btn-outline px-2" onClick={() => setField('lastWorkMonth', '')} title="ניקוי">
+                  ✕
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">יופיע בדוח השעות של החודש הזה</p>
           </div>
           <div>
             <label className="label">שעות יומיות נדרשות (ברירת מחדל)</label>
@@ -1276,6 +1387,10 @@ function EditEmployeeModal({
             onChange={(e) => setField('noMonthlyReminder', e.target.checked)}
           />
           לא לשלוח תזכורת חודשית במייל
+        </label>
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input type="checkbox" checked={form.noHoursReport} onChange={(e) => setField('noHoursReport', e.target.checked)} />
+          לא חייב/ת למלא דוח שעות (נשאר/ת ברשימת העובדים, לא מופיע/ה בדוחות)
         </label>
         <label className="flex items-center gap-2 text-sm cursor-pointer">
           <input type="checkbox" checked={form.trackLessons} onChange={(e) => setField('trackLessons', e.target.checked)} />
@@ -1510,4 +1625,41 @@ function formatStamp(iso: string): string {
   const date = d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', timeZone: 'Asia/Jerusalem' });
   const time = d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' });
   return `${date} ${time}`;
+}
+
+/** הערת המזכירות לדוח — מופיעה בהדפסת הדוח, ב-PDF ובסיכום */
+function AdminNoteModal({ report, name, onClose, onSaved }: { report: ReportRow; name: string; onClose: () => void; onSaved: () => void }) {
+  const [note, setNote] = useState(report.adminNote || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post('/reports/adminNote', { reportId: report.id, note });
+      onSaved();
+    } catch (err: any) {
+      setError(err.message || 'שגיאה בשמירה');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50" onClick={onClose}>
+      <div className="bg-white rounded-2xl p-6 w-full max-w-md space-y-3" onClick={(e) => e.stopPropagation()}>
+        <h3 className="font-bold text-navy text-lg">הערה לדוח — {name}</h3>
+        <p className="text-xs text-slate-500">ההערה תופיע בהדפסת הדוח, בקובץ ה-PDF ובסיכום החודשי. העובד/ת לא רואה אותה במסך שלה.</p>
+        <textarea className="input min-h-[120px]" value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
+        {error && <p className="text-sm text-red-700">{error}</p>}
+        <div className="flex gap-2 justify-end">
+          <button className="btn-outline" onClick={onClose}>
+            ביטול
+          </button>
+          <button className="btn-primary" onClick={save} disabled={busy}>
+            {busy ? 'שומר...' : note.trim() ? 'שמירה' : report.adminNote ? 'מחיקת ההערה' : 'שמירה'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }

@@ -30,7 +30,10 @@ model User {
   trackLessons        Boolean  @default(false)
   dailyTravelCost     Float?
   monthlyBusPass      Float?
-  employeeStatus      String   @default("פעיל")
+  employeeStatus      String   @default("פעיל") // פעיל | חופשת לידה | חל"ת | מחלה | סיום העסקה
+  statusSince         String? // YYYY-MM-DD — תאריך היציאה לחופשת לידה / חל"ת (או תחילת הסטטוס)
+  lastWorkMonth       String? // YYYY-MM — החודש האחרון של העובד/ת (מופיע בדוח השעות של החודש הזה)
+  noHoursReport       Boolean  @default(false) // לא חייב/ת דוח שעות — ברשימת העובדים, אבל לא בדוחות
   sundayHours         Float?
   mondayHours         Float?
   tuesdayHours        Float?
@@ -122,6 +125,7 @@ model MonthlyReport {
   absenceDays       Int      @default(0)
   specialRateHours  Float    @default(0) // תת-קבוצה של totalHours — שעות שסומנו בשכר שונה מהרגיל
   employeeNote      String? // הערה של העובד/ת לחשבת השכר, נכתבת לפני החתימה
+  adminNote         String? // הערת המזכירה / ההנהלה — מופיעה בהדפסת הדוח ובסיכום
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   submittedAt         DateTime? // מתי הוגש (בפעם האחרונה)

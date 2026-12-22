@@ -37,6 +37,7 @@ type Report = {
   specialRateHours: number;
   employeeSignature: string | null;
   employeeNote: string | null;
+  adminNote?: string | null;
 };
 
 type Attachment = { id: string; fileName: string; fileMime: string };
@@ -89,7 +90,8 @@ function buildHtml(
   days: DayDetail[],
   attachments: Attachment[] = [],
   employmentType?: string | null,
-  employeeRole?: string | null
+  employeeRole?: string | null,
+  isLastMonth?: boolean
 ): string {
   const rows = days
     .map((d) => {
@@ -133,6 +135,7 @@ function buildHtml(
     <h1>דוח נוכחות חודשי — ישיבת הנגב</h1>
     <div class="meta">עובד/ת: ${esc(employeeName)} &nbsp;|&nbsp; חודש: ${report.month} &nbsp;|&nbsp; סטטוס: ${esc(report.status)}</div>
     ${employmentType === 'נגד קבלה' ? '<div style="margin:8px 0;padding:8px 12px;border:3px solid #7c3aed;background:#f5f3ff;color:#4c1d95;border-radius:8px;font-size:15px;font-weight:bold;">💳 עובדת נגד קבלה — השכר לפי הקבלות. אין להתייחס לדוח הנוכחות בחישוב השכר.</div>' : ''}
+    ${isLastMonth ? '<div style="margin:8px 0;padding:8px 12px;border:3px solid #b91c1c;background:#fef2f2;color:#7f1d1d;border-radius:8px;font-size:15px;font-weight:bold;">🔚 החודש האחרון של העובד/ת</div>' : ''}
     <div class="summary">
       ${stat('ימי עבודה', report.totalWorkDays)}
       ${stat('סה"כ שעות', report.totalHours.toFixed(2))}
@@ -155,6 +158,7 @@ function buildHtml(
       <tbody>${rows}</tbody>
     </table>
     ${noteHtml(report.employeeNote, attachments)}
+    ${report.adminNote?.trim() ? `<div class="employee-note" style="border-color:#0f172a"><strong>הערת המזכירות:</strong>${esc(report.adminNote.trim())}</div>` : ''}
     ${report.employeeSignature ? `<div class="signature"><div>חתימת עובד/ת:</div><img src="${esc(report.employeeSignature)}" /></div>` : ''}
     ${sickList}
     </div>
@@ -212,6 +216,7 @@ export async function printMonthlyReport(month: string, userId: string): Promise
     attachments?: Attachment[];
     employmentType?: string | null;
     employeeRole?: string | null;
+    isLastMonth?: boolean;
   }>('/reports/getMonthlyReport', {
     month,
     userId,
@@ -223,7 +228,7 @@ export async function printMonthlyReport(month: string, userId: string): Promise
   document.body.appendChild(iframe);
   const doc = iframe.contentDocument!;
   doc.open();
-  doc.write(buildHtml(data.employeeName, data.report, data.days, data.attachments || [], data.employmentType, data.employeeRole));
+  doc.write(buildHtml(data.employeeName, data.report, data.days, data.attachments || [], data.employmentType, data.employeeRole, data.isLastMonth));
   doc.close();
 
   await waitForImages(doc);

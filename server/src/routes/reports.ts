@@ -228,6 +228,7 @@ router.get('/getMonthlyReport', async (req, res) => {
       employeeName: employee.name,
       employeeRole: employee.role,
       employmentType: employee.employmentType,
+      isLastMonth: !!employee.lastWorkMonth && employee.lastWorkMonth === month,
       missingReceipt,
       attachments,
     });
@@ -524,22 +525,37 @@ router.post('/revertReportToDraft', requireAdminOrAttendanceManager, async (req,
   }
 });
 
+/** הערת המזכירה / ההנהלה לדוח — מופיעה בהדפסת הדוח, ב-PDF ובסיכום. ריק = מחיקה */
+router.post('/adminNote', requireAdminOrAttendanceManager, async (req, res) => {
+  try {
+    const { reportId, note } = req.body as { reportId: string; note?: string };
+    const text = String(note || '').trim().slice(0, 2000) || null;
+    const report = await prisma.monthlyReport.update({ where: { id: String(reportId) }, data: { adminNote: text } });
+    res.json({ success: true, adminNote: report.adminNote });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בשמירת ההערה' });
+  }
+});
+
 router.get('/getAllReports', requireAdminOrAttendanceManager, async (req, res) => {
   try {
     const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
     // עובדת "חודשי" (משכורת גלובלית) לא צריכה להגיש דוח שעות בכלל — השכר שלה לא תלוי בשעות.
     // לא נספרת כ"חסרה" ולא בסך העובדים הנדרשים, כדי שהתצוגה תשקף רק מי שבאמת צריכה להגיש.
     // שימי לב: ב-SQL "not 'חודשי'" מדלג גם על עובדות בלי סוג העסקה (NULL) — לכן ה-OR.
-    const employees = await prisma.user.findMany({ where: { isActive: true, OR: [{ employmentType: null }, { employmentType: { not: 'חודשי' } }] } });
+    // מי שסומנה "לא חייבת דוח שעות" — ברשימת העובדים בלבד, לא בדוחות
+    const employees = await prisma.user.findMany({
+      where: { isActive: true, noHoursReport: false, OR: [{ employmentType: null }, { employmentType: { not: 'חודשי' } }] },
+    });
     const reports = await prisma.monthlyReport.findMany({
-      where: { month },
+      where: { month, employee: { noHoursReport: false } },
       include: { employee: true, attachments: { select: ATTACHMENT_SELECT, orderBy: { createdAt: 'asc' } } },
     });
 
     const reportedIds = new Set(reports.map((r) => r.employeeId));
     const missingEmployees = employees
       .filter((e) => !reportedIds.has(e.id))
-      .map((e) => ({ id: e.id, name: e.name, lastName: e.lastName, department: e.department, employmentType: e.employmentType, employeeStatus: e.employeeStatus }));
+      .map((e) => ({ id: e.id, name: e.name, lastName: e.lastName, department: e.department, employmentType: e.employmentType, employeeStatus: e.employeeStatus, lastWorkMonth: e.lastWorkMonth }));
 
     const summary = {
       totalEmployees: employees.length,
@@ -637,12 +653,16 @@ router.post('/exportReportPdf', async (req, res) => {
 router.get('/exportSummaryPdf', requireAdminOrAttendanceManager, async (req, res) => {
   try {
     const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
-    const reports = await prisma.monthlyReport.findMany({ where: { month }, include: { employee: true } });
+    const department = String(req.query.department || '') || undefined;
+    const reports = await prisma.monthlyReport.findMany({
+      where: { month, employee: { noHoursReport: false, ...(department ? { department } : {}) } },
+      include: { employee: true },
+    });
     const flags = await getNewEmployeeContractFlags(month);
     const html = summaryPdfHtml(month, reports, flags, await getSpecialRateDetails(month), await completionsByEmployee(month));
     const { url, filename } = await renderHtmlToPdf(html, {
       subdir: 'summaries',
-      filename: `סיכום-${month}.pdf`,
+      filename: department ? `סיכום-${department}-${month}.pdf` : `סיכום-${month}.pdf`,
       landscape: true,
     });
     res.json({ url, filename });
@@ -657,9 +677,10 @@ router.get('/exportSummaryPdf', requireAdminOrAttendanceManager, async (req, res
  */
 router.get('/exportAllTeacherReportsPdf', requireAdminOrAttendanceManager, async (req, res) => {
   const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
+  const department = String(req.query.department || '') || undefined;
   const jobId = startExportJob(async () => {
     const teachers = await prisma.user.findMany({
-      where: { role: 'מורה', isActive: true },
+      where: { role: 'מורה', isActive: true, noHoursReport: false, ...(department ? { department } : {}) },
       orderBy: { name: 'asc' },
     });
     const sections = [];
@@ -710,13 +731,15 @@ router.get('/exportJob/:id', requireAdminOrAttendanceManager, (req, res) => {
 router.get('/exportSubmittedReportsPdf', requireAdminOrAttendanceManager, async (req, res) => {
   try {
     const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
-    const count = await prisma.monthlyReport.count({ where: { month, status: { in: ['הוגש', 'אושר'] } } });
+    const department = String(req.query.department || '') || undefined;
+    const employeeWhere = { noHoursReport: false, ...(department ? { department } : {}) };
+    const count = await prisma.monthlyReport.count({ where: { month, status: { in: ['הוגש', 'אושר'] }, employee: employeeWhere } });
     if (count === 0) {
       return res.status(400).json({ error: 'אין דוחות שהוגשו לחודש הזה' });
     }
     const jobId = startExportJob(async () => {
       const reports = await prisma.monthlyReport.findMany({
-        where: { month, status: { in: ['הוגש', 'אושר'] } },
+        where: { month, status: { in: ['הוגש', 'אושר'] }, employee: employeeWhere },
         include: { employee: true },
         orderBy: { employee: { name: 'asc' } },
       });
@@ -728,7 +751,7 @@ router.get('/exportSubmittedReportsPdf', requireAdminOrAttendanceManager, async 
       // השלמות מאושרות של עובדות שהדוח החודשי שלהן עוד לא הוגש — בעמודים נפרדים בסוף הקובץ
       const submittedIds = new Set(reports.map((r) => r.employeeId));
       const orphanLate = await prisma.lateCompletion.findMany({
-        where: { inMonth: month, status: LATE_STATUS.approved, employeeId: { notIn: [...submittedIds] } },
+        where: { inMonth: month, status: LATE_STATUS.approved, employeeId: { notIn: [...submittedIds] }, employee: employeeWhere },
         include: { employee: true },
         orderBy: [{ employee: { name: 'asc' } }, { forMonth: 'asc' }],
       });

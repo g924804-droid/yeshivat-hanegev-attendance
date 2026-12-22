@@ -25,7 +25,7 @@ router.get('/list', async (req, res) => {
     if (!department) return res.status(403).json({ error: 'אין הרשאה' });
     const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : new Date().toISOString().slice(0, 7);
     const employees = await prisma.user.findMany({
-      where: { isActive: true, department },
+      where: { isActive: true, department, noHoursReport: false },
       select: { id: true, name: true, role: true, employmentType: true },
       orderBy: { name: 'asc' },
     });

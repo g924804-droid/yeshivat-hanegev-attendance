@@ -72,6 +72,7 @@ export function MonthlyReport() {
   const [note, setNote] = useState('');
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [isLastMonth, setIsLastMonth] = useState(false);
   const [late, setLate] = useState<{ id: string; forMonth: string; status: string; days: { hours: number }[] }[]>([]);
 
   async function load(recalc = false) {
@@ -81,6 +82,7 @@ export function MonthlyReport() {
       employeeName: string;
       employeeRole?: string;
       employmentType?: string | null;
+      isLastMonth?: boolean;
       missingReceipt: boolean;
       attachments: Attachment[];
       lateCompletions?: { id: string; forMonth: string; status: string; days: { hours: number }[] }[];
@@ -93,6 +95,7 @@ export function MonthlyReport() {
     setEmployeeName(data.employeeName);
     setIsTeacher(data.employeeRole === 'מורה');
     setByReceipt(data.employmentType === 'נגד קבלה');
+    setIsLastMonth(!!data.isLastMonth);
     setMissingReceipt(data.missingReceipt);
     setAttachments(data.attachments || []);
     setLate(data.lateCompletions || []);
@@ -200,6 +203,9 @@ export function MonthlyReport() {
           ))}
           <div className="text-xs mt-1">הפירוט המלא מופיע בעמוד נפרד בקובץ ה-PDF של הדוח.</div>
         </div>
+      )}
+      {isLastMonth && (
+        <div className="mb-4 rounded-xl border-2 border-red-300 bg-red-50 text-red-800 font-bold px-4 py-2">🔚 החודש האחרון של העובד/ת</div>
       )}
       {targetUserId && byReceipt && (
         <div className="mb-4 bg-violet-50 border-2 border-violet-500 text-violet-900 rounded-xl px-4 py-3 font-bold text-base">

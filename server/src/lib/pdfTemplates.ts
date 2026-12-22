@@ -170,6 +170,7 @@ function reportSectionHtml(
     <h1>דוח נוכחות חודשי — ישיבת הנגב</h1>
     <div class="meta">עובד/ת: ${employee.name} &nbsp;|&nbsp; חודש: ${report.month} &nbsp;|&nbsp; סטטוס: ${report.status}</div>
     ${employee.employmentType === 'נגד קבלה' ? '<div style="margin:8px 0;padding:8px 12px;border:3px solid #7c3aed;background:#f5f3ff;color:#4c1d95;border-radius:8px;font-size:15px;font-weight:bold;">💳 עובדת נגד קבלה — השכר לפי הקבלות. אין להתייחס לדוח הנוכחות בחישוב השכר.</div>' : ''}
+    ${employee.lastWorkMonth && employee.lastWorkMonth === report.month ? '<div style="margin:8px 0;padding:8px 12px;border:3px solid #b91c1c;background:#fef2f2;color:#7f1d1d;border-radius:8px;font-size:15px;font-weight:bold;">🔚 החודש האחרון של העובד/ת</div>' : ''}
     <div class="summary">
       <div class="stat"><div class="label">ימי עבודה</div><div class="value">${report.totalWorkDays}</div></div>
       <div class="stat"><div class="label">סה"כ שעות</div><div class="value">${report.totalHours.toFixed(2)}</div></div>
@@ -196,6 +197,7 @@ function reportSectionHtml(
     </table>
     ${lateCompletions.length ? `<div class="employee-note" style="border-color:#000"><strong>⚠ מצורפת השלמה לחודש קודם (לתשלום כהפרשים, לא כלולה בסה"כ):</strong>${lateCompletions.map((c) => `${monthLabelHe(c.forMonth)} — ${lateDays(c).length} ימים, ${lateDays(c).reduce((s, d) => s + d.hours, 0).toFixed(2)} שעות (${c.status === LATE_STATUS.approved ? 'אושרה' : 'ממתינה לאישור'})`).join('<br>')} — הפירוט בעמוד נפרד</div>` : ''}
     ${employeeNoteHtml(report.employeeNote, attachments)}
+    ${report.adminNote?.trim() ? `<div class="employee-note" style="border-color:#0f172a"><strong>הערת המזכירות:</strong>${escapeHtml(report.adminNote.trim())}</div>` : ''}
     ${signatureDataUrl ? `<div class="signature"><div>חתימת עובד/ת:</div><img src="${signatureDataUrl}" /></div>` : ''}
     </div>
     ${sickNotesHtml(sickNotes)}
@@ -295,10 +297,13 @@ export function summaryPdfHtml(
         .map((r) => {
           const flag = newFlags?.get(r.employeeId);
           const late = lateMap?.get(r.employeeId) || [];
-          const isFlagged = r.specialRateHours > 0 || flag?.isNewEmployee || flag?.hasNewContract || late.length > 0;
+          const isFlagged =
+            r.specialRateHours > 0 || flag?.isNewEmployee || flag?.hasNewContract || late.length > 0 || !!r.adminNote?.trim() || r.employee.lastWorkMonth === r.month;
           const noteBadges = [
             flag?.isNewEmployee ? '<span class="special-badge">★</span> עובד/ת חדשה' : '',
             flag?.hasNewContract ? '<span class="special-badge">★</span> חוזה חדש' : '',
+            r.employee.lastWorkMonth && r.employee.lastWorkMonth === r.month ? '<b>🔚 החודש האחרון</b>' : '',
+            r.adminNote?.trim() ? `<b>הערת מזכירות:</b> ${escapeHtml(r.adminNote.trim())}` : '',
             ...late.map(
               (c) =>
                 `<span class="special-badge">+</span> השלמה ל${monthLabelHe(c.forMonth)}: ${lateDays(c).length} ימים, ${formatHours(lateDays(c).reduce((s, d) => s + d.hours, 0))} — הפרשים, לא בסה"כ (${c.status === LATE_STATUS.approved ? 'אושרה' : 'ממתינה לאישור'})`

@@ -88,7 +88,7 @@ const REMINDER_DEPARTMENT = 'סמינר מאיר';
  */
 async function reminderRecipients(month: string) {
   const employees = await prisma.user.findMany({
-    where: { isActive: true, department: REMINDER_DEPARTMENT, noMonthlyReminder: false },
+    where: { isActive: true, department: REMINDER_DEPARTMENT, noMonthlyReminder: false, noHoursReport: false },
     include: { monthlyReports: { where: { month }, select: { status: true } } },
     orderBy: { name: 'asc' },
   });
