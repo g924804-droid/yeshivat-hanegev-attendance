@@ -1,3 +1,4 @@
+import { canSendNow } from './shabbatGuard';
 import { prisma } from './prisma';
 import { sendEmail, isEmailConfigured } from './email';
 import { getAttendanceSnapshot, TeacherSnapshot } from './attendanceSnapshot';
@@ -114,6 +115,9 @@ export async function sendDigest(onlyTo?: string): Promise<number> {
 export async function checkAndSendAttendanceDigest(): Promise<string> {
   const { date, dow } = israelNow();
   if (dow !== DIGEST_DAY) return 'לא יום שליחה';
+  // שישי — רק בבוקר, לפני שבת (וגם לא בחג)
+  const allowed = await canSendNow();
+  if (!allowed.ok) return `לא שולחים עכשיו: ${allowed.reason}`;
   const s = await prisma.siteSettings.findUnique({ where: { id: 'singleton' }, select: { lastAttendanceDigest: true } });
   if (s?.lastAttendanceDigest === date) return 'כבר נשלח היום';
   if (!(await getDigestRecipients()).length) return 'אין נמענות';

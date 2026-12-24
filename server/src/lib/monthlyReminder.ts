@@ -1,5 +1,6 @@
 import { prisma } from './prisma';
 import { sendEmail, isEmailConfigured } from './email';
+import { canSendNow, dayBeforeRest } from './shabbatGuard';
 
 /**
  * נוסח שאושר עם המשתמשת — לא לשנות בלי לתאם, זה בדיוק מה שהיא אישרה שיישלח בפועל
@@ -79,6 +80,13 @@ function earlyReminderDay(year: number, month: number): number {
   return Math.min(EARLY_REMINDER_DAY, reminderDay(year, month) - 1);
 }
 
+/** ימי השליחה בפועל — יום שנופל על שבת/חג מוקדם ליום החול שלפניו (שישי בבוקר) */
+async function sendDays(year: number, month: number): Promise<{ early: number; final: number }> {
+  const final = await dayBeforeRest(year, month, reminderDay(year, month));
+  const early = Math.min(await dayBeforeRest(year, month, earlyReminderDay(year, month)), final - 1);
+  return { early, final };
+}
+
 /** התזכורת נשלחת רק למחלקה הזו (לבקשת המשתמשת) — לא לישיבה, לניהול או לסמינר מעלות. */
 const REMINDER_DEPARTMENT = 'סמינר מאיר';
 
@@ -133,11 +141,12 @@ export async function getReminderStatus() {
   const earlySent = settings?.lastEarlyReminderMonth === today.monthStr || finalSent;
   // השליחה הבאה: המוקדמת (25) אם עוד לא נשלחה, אחרת האחרונה (30), ואם גם היא נשלחה — ה-25 בחודש הבא
   const [ny, nm] = today.month === 12 ? [today.year + 1, 1] : [today.year, today.month + 1];
+  const days = await sendDays(today.year, today.month);
   const next = !earlySent
-    ? { y: today.year, m: today.month, d: Math.max(today.day, earlyReminderDay(today.year, today.month)), kind: 'early' as const }
+    ? { y: today.year, m: today.month, d: Math.max(today.day, days.early), kind: 'early' as const }
     : !finalSent
-      ? { y: today.year, m: today.month, d: Math.max(today.day, reminderDay(today.year, today.month)), kind: 'final' as const }
-      : { y: ny, m: nm, d: earlyReminderDay(ny, nm), kind: 'early' as const };
+      ? { y: today.year, m: today.month, d: Math.max(today.day, days.final), kind: 'final' as const }
+      : { y: ny, m: nm, d: (await sendDays(ny, nm)).early, kind: 'early' as const };
   const recipients = await reminderRecipients(today.monthStr);
   return {
     emailConfigured: isEmailConfigured(),
@@ -157,13 +166,12 @@ export async function getReminderStatus() {
  */
 export async function checkAndSendMonthlyReminder(): Promise<string> {
   const today = israelToday();
-  const kind: ReminderKind | null =
-    today.day >= reminderDay(today.year, today.month)
-      ? 'final'
-      : today.day >= earlyReminderDay(today.year, today.month)
-        ? 'early'
-        : null;
+  const days = await sendDays(today.year, today.month);
+  const kind: ReminderKind | null = today.day >= days.final ? 'final' : today.day >= days.early ? 'early' : null;
   if (!kind) return 'עוד לא הגיע יום השליחה';
+  // לא בשבת ובחג, בערב שבת/חג רק בבוקר, ולא באמצע הלילה
+  const allowed = await canSendNow();
+  if (!allowed.ok) return `לא שולחים עכשיו: ${allowed.reason}`;
 
   const field = kind === 'final' ? 'lastReminderMonth' : 'lastEarlyReminderMonth';
   const settings = await prisma.siteSettings.findUnique({ where: { id: 'singleton' } });
