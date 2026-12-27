@@ -38,7 +38,7 @@ const sortedWords = (s: string) => s.trim().split(/\s+/).filter(Boolean).sort().
  * גם כשהשם כתוב בסדר הפוך וגם באות שונה — למשל "וינטרוב דבורי" ב-Airtable מול "דבורה וינטרוב" במערכת
  * (מקרה אמיתי) — משווים גם אחרי מיון המילים, ולוקחים את המרחק הקטן מבין השניים.
  */
-function findFuzzyNameMatch<T extends { name: string }>(userName: string, users: T[]): T | undefined {
+export function findFuzzyNameMatch<T extends { name: string }>(userName: string, users: T[]): T | undefined {
   const candidates = users
     .map((u) => ({
       user: u,

@@ -823,13 +823,14 @@ function EmployeesTab() {
     setImportBusy(true);
     setImportResult(null);
     try {
-      const r = await api.post<{ created: number; createdNames: string[]; totalFoundInAirtable: number }>(
+      const r = await api.post<{ created: number; createdNames: string[]; similarSkipped?: string[]; totalFoundInAirtable: number }>(
         '/employees/importFromAirtable'
       );
       setImportResult(
-        r.created > 0
+        (r.created > 0
           ? `נוספו ${r.created} עובדים חדשים: ${r.createdNames.join(', ')}`
-          : `לא נמצאו עובדים חדשים להוספה (מתוך ${r.totalFoundInAirtable} שנמצאו ב-Airtable, כולם כבר קיימים)`
+          : `לא נמצאו עובדים חדשים להוספה (מתוך ${r.totalFoundInAirtable} שנמצאו ב-Airtable, כולם כבר קיימים)`) +
+          (r.similarSkipped?.length ? ` · לא נוספו כי יש כבר שם דומה: ${r.similarSkipped.join(', ')}` : '')
       );
       await load();
     } catch (err: any) {

@@ -4,6 +4,7 @@ import { airtableFetch, TABLES } from '../lib/airtable';
 import { requireAuth, requireAdmin, requireAdminOrAttendanceManager } from '../middleware/auth';
 import { cleanEmail } from '../lib/email';
 import { nameKey } from '../lib/evaluations';
+import { findFuzzyNameMatch } from './auth';
 
 /** ניקוי תווים נסתרים מכתובת המייל בשמירה (ראו cleanEmail) */
 const withCleanEmail = <T extends Record<string, any>>(data: T): T =>
@@ -88,20 +89,31 @@ router.post('/importFromAirtable', requireAdmin, async (req, res) => {
 
     // השוואה לפי מפתח שם (סדר מילים, רווחים, יי/וו) — אחרת "תמר אמרוסי" נוצרת שוב ליד "אמרוסי תמר"
     // והעובדת מתחילה להיכנס עם הרשומה החדשה והריקה (כך נוצרו כפילויות ב-26/11)
-    const existingUsers = await prisma.user.findMany({ select: { name: true } });
+    // וגם לפי מייל ולפי כתיב קרוב ("מלכי כהן" / "מלכה כהן", "ישכרוב" / "יששכרוב") — כך נוצרו כפילויות ב-17/12
+    const existingUsers = await prisma.user.findMany({ select: { name: true, email: true } });
     const existingKeys = new Set(existingUsers.map((u) => nameKey(u.name)));
+    const existingEmails = new Set(existingUsers.map((u) => (u.email || '').trim().toLowerCase()).filter(Boolean));
+    const activeNames = existingUsers.map((u) => ({ name: u.name.replace(/\(כפול[^)]*\)/, '').trim() }));
 
     const createdNames: string[] = [];
+    const similarSkipped: string[] = [];
     for (const { name, email } of found.values()) {
       if (existingKeys.has(nameKey(name))) continue;
+      if (email && existingEmails.has(email.trim().toLowerCase())) continue;
+      const similar = findFuzzyNameMatch(name, activeNames);
+      if (similar) {
+        similarSkipped.push(`${name} (דומה ל${similar.name})`);
+        continue;
+      }
       existingKeys.add(nameKey(name));
+      if (email) existingEmails.add(email.trim().toLowerCase());
       await prisma.user.create({
         data: { name, email, role: 'מורה', isActive: true, dailyRequiredHours: 8 },
       });
       createdNames.push(name);
     }
 
-    res.json({ success: true, created: createdNames.length, createdNames, totalFoundInAirtable: found.size });
+    res.json({ success: true, created: createdNames.length, createdNames, similarSkipped, totalFoundInAirtable: found.size });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'שגיאה בייבוא עובדים' });
   }
