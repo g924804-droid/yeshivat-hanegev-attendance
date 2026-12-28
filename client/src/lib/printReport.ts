@@ -38,6 +38,7 @@ type Report = {
   employeeSignature: string | null;
   employeeNote: string | null;
   adminNote?: string | null;
+  department?: string | null;
 };
 
 type Attachment = { id: string; fileName: string; fileMime: string };
@@ -133,7 +134,7 @@ function buildHtml(
     <style>${STYLE}</style></head><body>
     <div class="report-page">
     <h1>דוח נוכחות חודשי — ישיבת הנגב</h1>
-    <div class="meta">עובד/ת: ${esc(employeeName)} &nbsp;|&nbsp; חודש: ${report.month} &nbsp;|&nbsp; סטטוס: ${esc(report.status)}</div>
+    <div class="meta">עובד/ת: ${esc(employeeName)} &nbsp;|&nbsp; חודש: ${report.month}${report.department ? ` &nbsp;|&nbsp; מחלקה: ${esc(report.department)}` : ''} &nbsp;|&nbsp; סטטוס: ${esc(report.status)}</div>
     ${employmentType === 'נגד קבלה' ? '<div style="margin:8px 0;padding:8px 12px;border:3px solid #7c3aed;background:#f5f3ff;color:#4c1d95;border-radius:8px;font-size:15px;font-weight:bold;">💳 עובדת נגד קבלה — השכר לפי הקבלות. אין להתייחס לדוח הנוכחות בחישוב השכר.</div>' : ''}
     ${isLastMonth ? '<div style="margin:8px 0;padding:8px 12px;border:3px solid #b91c1c;background:#fef2f2;color:#7f1d1d;border-radius:8px;font-size:15px;font-weight:bold;">🔚 החודש האחרון של העובד/ת</div>' : ''}
     <div class="summary">

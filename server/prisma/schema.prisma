@@ -52,6 +52,7 @@ model User {
   // גישה ל"תיק תלמידה" בלי הרשאת תשלומים (למשל חני קוזניץ). מי שיש לה גישה לתשלומים — רואה גם בלי זה
   studentFilesAccess Boolean @default(false)
   noMonthlyReminder   Boolean  @default(false) // לא לשלוח לה את מייל התזכורת החודשית
+  mergedIntoId        String? // רשומה כפולה שאוחדה — הכניסה בשם הזה מגיעה לרשומה הזו
   // פרטי חשבון להעברה — חובה למי שמגישה קבלה; נשמרים לחודשים הבאים והיא יכולה לעדכן בכל רגע.
   // חשבת השכר רואה אותם במסך הניהול (קבלות ודוחות).
   bankAccountHolder   String?
@@ -126,6 +127,7 @@ model MonthlyReport {
   specialRateHours  Float    @default(0) // תת-קבוצה של totalHours — שעות שסומנו בשכר שונה מהרגיל
   employeeNote      String? // הערה של העובד/ת לחשבת השכר, נכתבת לפני החתימה
   adminNote         String? // הערת המזכירה / ההנהלה — מופיעה בהדפסת הדוח ובסיכום
+  department        String? // המחלקה שבה עבד/ה בחודש הזה — נשמר בדוח, כדי שמעבר מחלקה לא ישנה דוחות ישנים
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   submittedAt         DateTime? // מתי הוגש (בפעם האחרונה)

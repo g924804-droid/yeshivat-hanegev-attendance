@@ -181,8 +181,9 @@ async function calculateAndUpsert(employeeId: string, month: string, force = fal
   const { days, totals } = await buildMonthDetail(employee, month);
   const report = await prisma.monthlyReport.upsert({
     where: { employeeId_month: { employeeId, month } },
-    create: { employeeId, month, ...totals, status: 'טיוטה' },
-    update: { ...totals },
+    create: { employeeId, month, ...totals, status: 'טיוטה', department: employee.department },
+    // טיוטה בלי מחלקה (דוחות ישנים) — מקבלת את המחלקה הנוכחית; דוח שכבר יש לו מחלקה לא משתנה
+    update: { ...totals, ...(existing && !existing.department ? { department: employee.department } : {}) },
   });
   return { report, days };
 }
@@ -525,6 +526,11 @@ router.post('/revertReportToDraft', requireAdminOrAttendanceManager, async (req,
   }
 });
 
+/** דוח של מחלקה — לפי המחלקה שנשמרה בדוח; דוח ישן בלי מחלקה — לפי המחלקה של העובד/ת */
+function reportInDept(department: string) {
+  return { OR: [{ department }, { department: null, employee: { department } }] };
+}
+
 /** הערת המזכירה / ההנהלה לדוח — מופיעה בהדפסת הדוח, ב-PDF ובסיכום. ריק = מחיקה */
 router.post('/adminNote', requireAdminOrAttendanceManager, async (req, res) => {
   try {
@@ -655,7 +661,7 @@ router.get('/exportSummaryPdf', requireAdminOrAttendanceManager, async (req, res
     const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
     const department = String(req.query.department || '') || undefined;
     const reports = await prisma.monthlyReport.findMany({
-      where: { month, employee: { noHoursReport: false, ...(department ? { department } : {}) } },
+      where: { month, employee: { noHoursReport: false }, ...(department ? reportInDept(department) : {}) },
       include: { employee: true },
     });
     const flags = await getNewEmployeeContractFlags(month);
@@ -733,13 +739,14 @@ router.get('/exportSubmittedReportsPdf', requireAdminOrAttendanceManager, async 
     const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
     const department = String(req.query.department || '') || undefined;
     const employeeWhere = { noHoursReport: false, ...(department ? { department } : {}) };
-    const count = await prisma.monthlyReport.count({ where: { month, status: { in: ['הוגש', 'אושר'] }, employee: employeeWhere } });
+    const reportWhere = { month, status: { in: ['הוגש', 'אושר'] }, employee: { noHoursReport: false }, ...(department ? reportInDept(department) : {}) };
+    const count = await prisma.monthlyReport.count({ where: reportWhere });
     if (count === 0) {
       return res.status(400).json({ error: 'אין דוחות שהוגשו לחודש הזה' });
     }
     const jobId = startExportJob(async () => {
       const reports = await prisma.monthlyReport.findMany({
-        where: { month, status: { in: ['הוגש', 'אושר'] }, employee: employeeWhere },
+        where: reportWhere,
         include: { employee: true },
         orderBy: { employee: { name: 'asc' } },
       });

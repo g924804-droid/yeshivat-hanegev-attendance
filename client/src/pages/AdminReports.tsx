@@ -29,6 +29,7 @@ type ReportRow = {
   specialRateDetails: { date: string; hours: number; notes: string | null }[];
   employeeNote: string | null;
   adminNote?: string | null;
+  department?: string | null; // המחלקה שנשמרה בדוח (אחרי מעבר מחלקה — הישנה)
   attachments: { id: string; fileName: string; fileMime: string }[];
   submittedAt: string | null;
   submittedAtEstimated: boolean;
@@ -282,7 +283,7 @@ function ReportsTab() {
           id: r.employee.id,
           name: r.employee.name,
           lastName: r.employee.lastName,
-          department: r.employee.department,
+          department: r.department || r.employee.department,
           employeeStatus: r.employee.employeeStatus,
           lastWorkMonth: r.employee.lastWorkMonth,
           statusSince: r.employee.statusSince,

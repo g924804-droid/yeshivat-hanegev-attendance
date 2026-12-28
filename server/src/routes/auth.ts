@@ -69,6 +69,12 @@ router.post('/login', async (req, res) => {
     const allUsers = await prisma.user.findMany({ where: { isActive: true } });
     let matched = allUsers.find((u) => u.name.trim() === userName);
     if (!matched) {
+      // סיסמה ששייכת לרשומה כפולה שאוחדה (למשל שם משפחה קודם) — נכנסים לרשומה המאוחדת
+      const merged = await prisma.user.findMany({ where: { isActive: false, mergedIntoId: { not: null } } });
+      const alias = merged.find((u) => u.name.replace(/\(כפול[^)]*\)/, '').trim() === userName);
+      if (alias) matched = allUsers.find((u) => u.id === alias.mergedIntoId);
+    }
+    if (!matched) {
       matched = allUsers.find((u) => u.name.includes(userName) || userName.includes(u.name));
     }
     if (!matched) {

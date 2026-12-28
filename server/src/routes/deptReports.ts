@@ -24,13 +24,9 @@ router.get('/list', async (req, res) => {
     const department = deptOf(req);
     if (!department) return res.status(403).json({ error: 'אין הרשאה' });
     const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : new Date().toISOString().slice(0, 7);
-    const employees = await prisma.user.findMany({
-      where: { isActive: true, department, noHoursReport: false },
-      select: { id: true, name: true, role: true, employmentType: true },
-      orderBy: { name: 'asc' },
-    });
+    // דוחות שנשמרו במחלקה הזו (גם של מי שעברה מאז למחלקה אחרת), ולא דוחות מתקופה שעבדה במחלקה אחרת
     const reports = await prisma.monthlyReport.findMany({
-      where: { month, employeeId: { in: employees.map((e) => e.id) } },
+      where: { month, employee: { noHoursReport: false }, OR: [{ department }, { department: null, employee: { department } }] },
       select: {
         employeeId: true,
         status: true,
@@ -42,6 +38,11 @@ router.get('/list', async (req, res) => {
         absenceDays: true,
         submittedAt: true,
       },
+    });
+    const employees = await prisma.user.findMany({
+      where: { noHoursReport: false, OR: [{ isActive: true, department }, { id: { in: reports.map((r) => r.employeeId) } }] },
+      select: { id: true, name: true, role: true, employmentType: true },
+      orderBy: { name: 'asc' },
     });
     const byEmp = new Map(reports.map((r) => [r.employeeId, r]));
     res.json({ department, month, employees: employees.map((e) => ({ ...e, report: byEmp.get(e.id) || null })) });
@@ -58,7 +59,9 @@ router.get('/detail', async (req, res) => {
     const month = String(req.query.month || '');
     if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: 'חסר חודש' });
     const employee = await prisma.user.findUnique({ where: { id: String(req.query.employeeId || '') } });
-    if (!employee || employee.department !== department) return res.status(403).json({ error: 'אין הרשאה לעובדת הזו' });
+    if (!employee) return res.status(403).json({ error: 'אין הרשאה לעובדת הזו' });
+    const report = await prisma.monthlyReport.findUnique({ where: { employeeId_month: { employeeId: employee.id, month } } });
+    if ((report?.department || employee.department) !== department) return res.status(403).json({ error: 'אין הרשאה לעובדת הזו בחודש הזה' });
     const { days, totals } = await buildMonthDetail(employee, month);
     res.json({ name: employee.name, days: days.filter((d) => d.record || d.isAbsence), totals });
   } catch (err: any) {
@@ -73,9 +76,11 @@ async function deptReport(req: any, res: any) {
   const month = String(req.query.month || req.body?.month || '');
   if (!/^\d{4}-\d{2}$/.test(month)) return void res.status(400).json({ error: 'חסר חודש' });
   const employee = await prisma.user.findUnique({ where: { id: String(req.query.employeeId || req.body?.employeeId || '') } });
-  if (!employee || employee.department !== department) return void res.status(403).json({ error: 'אין הרשאה לעובדת הזו' });
+  if (!employee) return void res.status(403).json({ error: 'אין הרשאה לעובדת הזו' });
   const report = await prisma.monthlyReport.findUnique({ where: { employeeId_month: { employeeId: employee.id, month } } });
   if (!report) return void res.status(404).json({ error: 'אין דוח לחודש הזה' });
+  // לפי המחלקה שנשמרה בדוח — לא רואים דוחות מתקופה שהעובדת הייתה במחלקה אחרת
+  if ((report.department || employee.department) !== department) return void res.status(403).json({ error: 'אין הרשאה לדוח הזה' });
   return { employee, report, month };
 }
 
