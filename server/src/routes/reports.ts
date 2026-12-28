@@ -8,6 +8,7 @@ import { requireAuth, requireAdmin, requireAdminOrAttendanceManager, requireSnap
 import { buildMonthDetail } from '../lib/monthlyReport';
 import { hasPendingContracts } from '../lib/contracts';
 import { getMissingStudentAttendanceDates } from '../lib/teacherAttendanceCheck';
+import { missingStudentDatesForSubmit } from '../lib/studentAttendanceExemptions';
 import { missingEvaluationsCount } from '../lib/evaluations';
 import { renderHtmlToPdf, htmlToPdfBuffer, mergePdfs, savePdf } from '../lib/pdf';
 import { reportPdfHtml, reportsPdfHtml, summaryPdfHtml, lateCompletionsOnlyPdfHtml, SpecialRateDetail } from '../lib/pdfTemplates';
@@ -282,7 +283,7 @@ router.post('/submitMonthlyReport', async (req, res) => {
 
     if (employee.role === 'מורה' && employee.trackLessons) {
       try {
-        const missingDates = await getMissingStudentAttendanceDates(employee.name, report.month);
+        const missingDates = await missingStudentDatesForSubmit(employee.id, employee.name, report.month);
         if (missingDates.length > 0) {
           return res.status(400).json({
             error: `יש להשלים נוכחות תלמידות לפני הגשת הדוח, לתאריכים: ${missingDates.join(', ')}`,
