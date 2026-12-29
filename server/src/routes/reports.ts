@@ -552,7 +552,16 @@ router.get('/getAllReports', requireAdminOrAttendanceManager, async (req, res) =
     // שימי לב: ב-SQL "not 'חודשי'" מדלג גם על עובדות בלי סוג העסקה (NULL) — לכן ה-OR.
     // מי שסומנה "לא חייבת דוח שעות" — ברשימת העובדים בלבד, לא בדוחות
     const employees = await prisma.user.findMany({
-      where: { isActive: true, noHoursReport: false, OR: [{ employmentType: null }, { employmentType: { not: 'חודשי' } }] },
+      // עובדת "חודשי" שבכל זאת מדווחת נוכחות בחודש הזה — כן מופיעה (אחרת היא נעלמת מהדוחות עד שתפתח דוח)
+      where: {
+        isActive: true,
+        noHoursReport: false,
+        OR: [
+          { employmentType: null },
+          { employmentType: { not: 'חודשי' } },
+          { attendanceRecords: { some: { date: { startsWith: month } } } },
+        ],
+      },
     });
     const reports = await prisma.monthlyReport.findMany({
       where: { month, employee: { noHoursReport: false } },
