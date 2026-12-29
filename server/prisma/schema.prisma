@@ -345,6 +345,8 @@ model ExpenseCategory {
   parentId  String?
   parent    ExpenseCategory?  @relation("ExpenseCategoryParent", fields: [parentId], references: [id], onDelete: SetNull)
   children  ExpenseCategory[] @relation("ExpenseCategoryParent")
+  // "לפי סוג" (קופה קטנה): בלי תקציב משלה — כל שורה יורדת מהלשונית ששמה כסוג ההוצאה
+  byType    Boolean   @default(false)
 
   @@unique([year, name])
 }

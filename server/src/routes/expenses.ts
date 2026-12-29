@@ -223,39 +223,76 @@ router.get('/overview', async (req, res) => {
       prisma.expenseCategory.findMany({
         where: { year },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-        include: { expenses: { select: { amount: true, date: true } } },
+        include: { expenses: { select: { amount: true, date: true, expenseType: true, typeAmounts: true } } },
       }),
     ]);
-    // לכל קטגוריה שיש לה קטגוריות שיורדות ממנה (ק"ק פעילות ← פעילות חברתית): כמה ירד מכל אחת בכל חודש
-    const monthlyOf = (c: (typeof categories)[number]) => {
-      const m = new Map<string, { amount: number; count: number }>();
+    const years = Array.from(new Set([currentSchoolYear(), year, ...yearsRows.map((y) => y.year)])).sort();
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const byName = new Map(categories.map((c) => [c.name.trim(), c]));
+    const byId = new Map(categories.map((c) => [c.id, c]));
+
+    // מה שיורד לקטגוריה מקטגוריות אחרות:
+    // 1. קטגוריה שיורדת ממנה (ק"ק פעילות ← פעילות חברתית) — כל ההוצאות שלה.
+    // 2. קטגוריה "לפי סוג" (קופה קטנה, בלי תקציב משלה) — כל שורה יורדת מהלשונית ששמה כסוג ההוצאה
+    //    (משרדיות ← לשונית משרדיות, לימודי שוטף ← לימודי שוטף). סוג שאין לו לשונית — נשאר בקטגוריה עצמה.
+    const own = new Map<string, number>();
+    const inTotal = new Map<string, number>();
+    const inNames = new Map<string, Set<string>>();
+    const inMonth = new Map<string, Map<string, { month: string; name: string; amount: number; count: number }>>();
+    const routedOut = new Map<string, number>();
+    const unrouted = new Map<string, Map<string, number>>();
+    const addIn = (targetId: string, name: string, month: string, amount: number) => {
+      inTotal.set(targetId, (inTotal.get(targetId) || 0) + amount);
+      if (!inNames.has(targetId)) inNames.set(targetId, new Set());
+      inNames.get(targetId)!.add(name);
+      if (!month) return;
+      if (!inMonth.has(targetId)) inMonth.set(targetId, new Map());
+      const m = inMonth.get(targetId)!;
+      const cur = m.get(`${name}|${month}`) || { month, name, amount: 0, count: 0 };
+      cur.amount += amount;
+      cur.count++;
+      m.set(`${name}|${month}`, cur);
+    };
+    for (const c of categories) {
+      let o = 0;
+      const parent = c.parentId ? byId.get(c.parentId) : undefined;
       for (const e of c.expenses) {
         const month = (e.date || '').slice(0, 7);
-        if (!month) continue;
-        const cur = m.get(month) || { amount: 0, count: 0 };
-        cur.amount += e.amount || 0;
-        cur.count++;
-        m.set(month, cur);
+        const parts: [string, number][] = c.byType ? Object.entries(typeSplit(e)) : [['', e.amount || 0]];
+        for (const [t, amount] of parts) {
+          const target = c.byType ? byName.get(t) : undefined;
+          if (target && target.id !== c.id && !target.byType) {
+            addIn(target.id, c.name, month, amount);
+            routedOut.set(c.id, (routedOut.get(c.id) || 0) + amount);
+            continue;
+          }
+          o += amount;
+          if (c.byType) {
+            if (!unrouted.has(c.id)) unrouted.set(c.id, new Map());
+            unrouted.get(c.id)!.set(t, (unrouted.get(c.id)!.get(t) || 0) + amount);
+          }
+          if (parent) addIn(parent.id, c.name, month, amount);
+        }
       }
-      return m;
-    };
-    const years = Array.from(new Set([currentSchoolYear(), year, ...yearsRows.map((y) => y.year)])).sort();
-    const own = new Map(categories.map((c) => [c.id, c.expenses.reduce((s, e) => s + (e.amount || 0), 0)]));
+      own.set(c.id, o);
+    }
+
     res.json({
       year,
       years,
       categories: categories.map(({ expenses, ...c }) => {
-        const children = categories.filter((ch) => ch.parentId === c.id);
-        const childUsed = children.reduce((s, ch) => s + own.get(ch.id)!, 0);
+        const childUsed = r2(inTotal.get(c.id) || 0);
         return {
           ...c,
-          ownUsed: own.get(c.id)!,
+          ownUsed: r2(own.get(c.id)!),
           childUsed,
-          childNames: children.map((ch) => ch.name),
-          childByMonth: children.flatMap((ch) =>
-            [...monthlyOf(ch).entries()].map(([month, v]) => ({ month, name: ch.name, amount: Math.round(v.amount * 100) / 100, count: v.count }))
-          ),
-          used: own.get(c.id)! + childUsed,
+          // רק קטגוריות שמוגדרות "יורדת מ..." — קובע אם אפשר להגדיר לקטגוריה הזו אב
+          childNames: categories.filter((ch) => ch.parentId === c.id).map((ch) => ch.name),
+          inNames: [...(inNames.get(c.id) || [])],
+          childByMonth: [...(inMonth.get(c.id)?.values() || [])].map((v) => ({ ...v, amount: r2(v.amount) })),
+          used: r2(own.get(c.id)! + childUsed),
+          routedOut: r2(routedOut.get(c.id) || 0),
+          unrouted: [...(unrouted.get(c.id) || new Map()).entries()].map(([type, amount]) => ({ type: type || 'בלי סוג', amount: r2(amount) })),
           count: expenses.length,
         };
       }),
@@ -273,6 +310,7 @@ async function validParent(raw: unknown, year: string, selfId?: string): Promise
   const parent = await prisma.expenseCategory.findUnique({ where: { id: parentId } });
   if (!parent || parent.year !== year) throw new Error('קטגוריית האב לא נמצאה בשנה הזו');
   if (parent.parentId) throw new Error(`"${parent.name}" כבר יורדת מקטגוריה אחרת`);
+  if (parent.byType) throw new Error(`"${parent.name}" יורדת לפי סוג ההוצאה, ולכן אי אפשר לרדת ממנה`);
   if (selfId && (await prisma.expenseCategory.count({ where: { parentId: selfId } })))
     throw new Error('יש קטגוריות שיורדות מהקטגוריה הזו, ולכן היא לא יכולה לרדת מקטגוריה אחרת');
   return parentId;
@@ -285,15 +323,16 @@ router.post('/categories', async (req, res) => {
     if (!name || !year) return res.status(400).json({ error: 'חסר שם קטגוריה' });
     const exists = await prisma.expenseCategory.findUnique({ where: { year_name: { year, name } } });
     if (exists) return res.status(400).json({ error: `כבר יש קטגוריה "${name}" בשנה הזו` });
+    const byType = req.body.byType === true || req.body.byType === 'true';
     let parentId: string | null;
     try {
-      parentId = await validParent(req.body.parentId, year);
+      parentId = byType ? null : await validParent(req.body.parentId, year);
     } catch (e: any) {
       return res.status(400).json({ error: e.message });
     }
     const count = await prisma.expenseCategory.count({ where: { year } });
     const category = await prisma.expenseCategory.create({
-      data: { name, year, budget: parseAmount(req.body.budget) || 0, sortOrder: count, parentId },
+      data: { name, year, budget: byType ? 0 : parseAmount(req.body.budget) || 0, sortOrder: count, parentId, byType },
     });
     res.json({ success: true, category });
   } catch (err: any) {
@@ -307,15 +346,16 @@ router.put('/categories/:id', async (req, res) => {
     if (!name) return res.status(400).json({ error: 'חסר שם קטגוריה' });
     const current = await prisma.expenseCategory.findUnique({ where: { id: req.params.id } });
     if (!current) return res.status(404).json({ error: 'הקטגוריה לא נמצאה' });
+    const byType = req.body.byType === undefined ? current.byType : req.body.byType === true || req.body.byType === 'true';
     let parentId: string | null;
     try {
-      parentId = await validParent(req.body.parentId, current.year, current.id);
+      parentId = byType ? null : await validParent(req.body.parentId, current.year, current.id);
     } catch (e: any) {
       return res.status(400).json({ error: e.message });
     }
     const category = await prisma.expenseCategory.update({
       where: { id: req.params.id },
-      data: { name, budget: parseAmount(req.body.budget) || 0, parentId },
+      data: { name, budget: byType ? 0 : parseAmount(req.body.budget) || 0, parentId, byType },
     });
     res.json({ success: true, category });
   } catch (err: any) {

@@ -38,6 +38,11 @@ type Category = {
   // כמה ירד בכל חודש מכל קטגוריה שיורדת מהקטגוריה הזו (למשל ק"ק פעילות בתוך פעילות חברתית)
   childByMonth?: { month: string; name: string; amount: number; count: number }[];
   parentId: string | null;
+  // "לפי סוג" (קופה קטנה): בלי תקציב — כל שורה יורדת מהלשונית של סוג ההוצאה שלה
+  byType?: boolean;
+  inNames?: string[]; // מאילו קטגוריות ירד לכאן (כולל קופה קטנה לפי סוג)
+  routedOut?: number; // לפי סוג: כמה ירד ללשוניות אחרות
+  unrouted?: { type: string; amount: number }[]; // לפי סוג: סוגים שאין להם לשונית — נשארו כאן
   count: number;
 };
 type Overview = { year: string; years: string[]; categories: Category[] };
@@ -294,6 +299,25 @@ export function ExpensesPage() {
       ) : (
         category && (
           <>
+            {category.byType ? (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+                  <SummaryCard label={`סה"כ הוצאות — ${category.name}`} value={shekel((category.routedOut || 0) + category.ownUsed)} />
+                  <SummaryCard label="ירד ללשוניות לפי סוג" value={shekel(category.routedOut || 0)} tone="green" />
+                  <SummaryCard label="סוג בלי לשונית — נשאר כאן" value={shekel(category.ownUsed)} tone={category.ownUsed > 0 ? 'red' : undefined} />
+                  <SummaryCard label={`כל הקטגוריות — נוצל מתוך ${shekel(totals!.budget)}`} value={shekel(totals!.used)} />
+                </div>
+                <p className="text-sm text-slate-600 -mt-2 mb-4">
+                  ל{category.name} אין תקציב משלה — כל שורה יורדת מהלשונית של סוג ההוצאה שלה (משרדיות ← משרדיות, לימודי שוטף ← לימודי שוטף).
+                  {!!category.unrouted?.length && (
+                    <>
+                      {' '}
+                      <b>סוגים שאין להם לשונית:</b> {category.unrouted.map((u) => `${u.type} ${shekel(u.amount)}`).join(', ')} — אפשר לפתוח לשונית בשם הסוג, והשורות יירדו ממנה.
+                    </>
+                  )}
+                </p>
+              </>
+            ) : (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
               <SummaryCard label={`תקציב שנתי — ${category.name}`} value={shekel(category.budget)} />
               <SummaryCard label="עד כה נוצל" value={shekel(category.used)} />
@@ -304,9 +328,10 @@ export function ExpensesPage() {
               />
               <SummaryCard label={`כל הקטגוריות — נוצל מתוך ${shekel(totals!.budget)}`} value={shekel(totals!.used)} />
             </div>
+            )}
             {category.childUsed > 0 && (
               <p className="text-sm text-slate-600 -mt-2 mb-4">
-                הניצול כולל {shekel(category.childUsed)} מ{category.childNames.join(', ')} (הוצאות ישירות כאן: {shekel(category.ownUsed)})
+                הניצול כולל {shekel(category.childUsed)} מ{(category.inNames?.length ? category.inNames : category.childNames).join(', ')} (הוצאות ישירות כאן: {shekel(category.ownUsed)})
               </p>
             )}
             {parentOf(category) && (
@@ -1100,19 +1125,20 @@ function CategoryModal({
   const [name, setName] = useState(category?.name || '');
   const [budget, setBudget] = useState(category ? String(category.budget) : '');
   const [parentId, setParentId] = useState(category?.parentId || '');
+  const [byType, setByType] = useState(!!category?.byType);
   const [error, setError] = useState<string | null>(null);
   // רמה אחת בלבד: אב לא יכול לרדת מאחר, וקטגוריה שיורדת לא יכולה להיות אב
-  const parentOptions = categories.filter((c) => c.id !== category?.id && !c.parentId);
+  const parentOptions = categories.filter((c) => c.id !== category?.id && !c.parentId && !c.byType);
   const hasChildren = !!category?.childNames.length;
 
   async function save() {
     setError(null);
     try {
       if (category) {
-        await api.put(`/expenses/categories/${category.id}`, { name, budget, parentId });
+        await api.put(`/expenses/categories/${category.id}`, { name, budget, parentId, byType });
         onSaved();
       } else {
-        const r = await api.post<{ category: Category }>('/expenses/categories', { name, budget, year, parentId });
+        const r = await api.post<{ category: Category }>('/expenses/categories', { name, budget, year, parentId, byType });
         onSaved(r.category.id);
       }
     } catch (err: any) {
@@ -1137,6 +1163,14 @@ function CategoryModal({
           <label className="label">שם הקטגוריה *</label>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="הרצאות" />
         </div>
+        {!hasChildren && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={byType} onChange={(e) => setByType(e.target.checked)} />
+            <span>בלי תקציב משלה — כל שורה יורדת מהלשונית של סוג ההוצאה שלה (כמו קופה קטנה)</span>
+          </label>
+        )}
+        {!byType && (
+        <>
         <div>
           <label className="label">תקציב שנתי (₪)</label>
           <input className="input" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />
@@ -1156,6 +1190,8 @@ function CategoryModal({
             </select>
           )}
         </div>
+        </>
+        )}
         {error &&<p className="text-sm text-red-700">{error}</p>}
         <div className="flex gap-2 justify-end pt-1">
           {category && !category.count && (
