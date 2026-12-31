@@ -10,6 +10,7 @@ import { AccessTab } from '../components/AccessTab';
 import { LateCompletionsPanel } from '../components/LateCompletionsPanel';
 import { printMonthlyReport } from '../lib/printReport';
 import { confirmAndDeleteContract } from '../lib/deleteContract';
+import { SortableTh, useTableSort, sortRows, groupLabel } from '../components/SortableTh';
 
 const WORK_AREAS = ['קודש', 'הוראה', 'אדריכלות', 'עיצוב מדיה', 'מזכירות', 'הנהלת חשבונות', 'סולם', 'אחזקה'];
 
@@ -296,12 +297,25 @@ function ReportsTab() {
   );
   const departments = useMemo(() => [...new Set(rows.map((r) => r.department || ''))].sort((a, b) => a.localeCompare(b, 'he')), [rows]);
   const deptRows = useMemo(() => rows.filter((r) => !deptFilter || (r.department || '') === (deptFilter === '-' ? '' : deptFilter)), [rows, deptFilter]);
+  const { sort: rSort, click: rSortClick } = useTableSort('rsort');
+  const reportValue = (row: (typeof rows)[number], k: string): string | number | null | undefined => {
+    const r = row.report;
+    if (k === 'dept') return row.department;
+    if (k === 'status') return row.status;
+    if (!r) return null;
+    return ({ hours: r.totalHours, overtime: r.totalOvertime, sick: r.sickDays, vacation: r.vacationDays, absence: r.absenceDays } as Record<string, number>)[k];
+  };
   const shownRows = useMemo(
     () =>
-      deptRows.filter(
-        (r) => r.name.includes(search.trim()) && (statusFilter === 'הכל' || r.status === statusFilter) && (showOnLeave || isEmployed(r))
+      sortRows(
+        deptRows.filter(
+          (r) => r.name.includes(search.trim()) && (statusFilter === 'הכל' || r.status === statusFilter) && (showOnLeave || isEmployed(r))
+        ),
+        rSort,
+        reportValue
       ),
-    [deptRows, search, statusFilter, showOnLeave]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deptRows, search, statusFilter, showOnLeave, rSort.key, rSort.dir]
   );
 
   useEffect(() => {
@@ -500,14 +514,14 @@ function ReportsTab() {
         <table className="w-full text-sm text-center">
           <thead>
             <tr className="text-slate-500 border-b bg-slate-50">
-              <th className="py-2.5 pr-4 text-right">שם</th>
-              <th>מחלקה</th>
-              <th>סטטוס</th>
-              <th>שעות</th>
-              <th>עודפות</th>
-              <th>מחלה</th>
-              <th>חופשה</th>
-              <th>היעדרות</th>
+              <SortableTh className="py-2.5 pr-4 text-right" label="שם" k="name" sort={rSort} onClick={rSortClick} />
+              <SortableTh label="מחלקה" k="dept" sort={rSort} onClick={rSortClick} />
+              <SortableTh label="סטטוס" k="status" sort={rSort} onClick={rSortClick} />
+              <SortableTh label="שעות" k="hours" sort={rSort} onClick={rSortClick} />
+              <SortableTh label="עודפות" k="overtime" sort={rSort} onClick={rSortClick} />
+              <SortableTh label="מחלה" k="sick" sort={rSort} onClick={rSortClick} />
+              <SortableTh label="חופשה" k="vacation" sort={rSort} onClick={rSortClick} />
+              <SortableTh label="היעדרות" k="absence" sort={rSort} onClick={rSortClick} />
               <th>⚠ שכר שונה</th>
               <th>הגשה / שכר</th>
               <th></th>
@@ -515,8 +529,9 @@ function ReportsTab() {
           </thead>
           <tbody>
             {shownRows.map((row, i) => {
-              const letter = familyName(row.name, row.lastName).charAt(0);
-              const showLetter = i === 0 || familyName(shownRows[i - 1].name, shownRows[i - 1].lastName).charAt(0) !== letter;
+              const groupOf = (x: (typeof shownRows)[number]) => groupLabel(x, rSort, (k) => reportValue(x, k), ['dept', 'status']);
+              const letter = groupOf(row);
+              const showLetter = letter !== null && (i === 0 || groupOf(shownRows[i - 1]) !== letter);
               const r = row.report;
               const highlight = r && (r.specialRateHours > 0 || r.isNewEmployee || r.hasNewContract || !!r.employeeNote || r.attachments.length > 0);
               return (
@@ -524,7 +539,7 @@ function ReportsTab() {
                   {showLetter && (
                     <tr className="bg-white">
                       <td colSpan={11} className="pt-3 pb-1 pr-3 text-right">
-                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-gold/20 text-navy font-bold">
+                        <span className="inline-flex items-center justify-center min-w-[1.75rem] h-7 px-2 rounded-full bg-gold/20 text-navy font-bold">
                           {letter}
                         </span>
                       </td>
@@ -819,6 +834,14 @@ function EmployeesTab() {
         .sort((a, b) => Number(!isEmployed(a)) - Number(!isEmployed(b)) || compareByFamilyName(a, b)),
     [employees, departmentFilter, workAreaFilter, activeFilter]
   );
+  const { sort: eSort, click: eSortClick } = useTableSort('esort');
+  const employeeValue = (e: Employee, k: string): string | null | undefined =>
+    k === 'role' ? e.role : k === 'dept' ? e.department : k === 'workArea' ? e.workArea : k === 'active' ? (isWorking(e) ? 'כן' : !e.isActive ? 'לא' : e.employeeStatus) : null;
+  const sortedEmployees = useMemo(
+    () => sortRows(filteredEmployees, eSort, employeeValue),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filteredEmployees, eSort.key, eSort.dir]
+  );
 
   async function importFromAirtable() {
     setImportBusy(true);
@@ -943,17 +966,17 @@ function EmployeesTab() {
         <table className="w-full text-sm text-center">
           <thead>
             <tr className="text-slate-500 border-b">
-              <th className="py-2 text-right pr-4"><Users size={14} className="inline" /> שם</th>
-              <th>תפקיד</th>
-              <th>מחלקה</th>
-              <th>תחום עיסוק</th>
-              <th>פעיל</th>
+              <SortableTh className="py-2 text-right pr-4" label={<><Users size={14} className="inline" /> שם</>} k="name" sort={eSort} onClick={eSortClick} />
+              <SortableTh label="תפקיד" k="role" sort={eSort} onClick={eSortClick} />
+              <SortableTh label="מחלקה" k="dept" sort={eSort} onClick={eSortClick} />
+              <SortableTh label="תחום עיסוק" k="workArea" sort={eSort} onClick={eSortClick} />
+              <SortableTh label="פעיל" k="active" sort={eSort} onClick={eSortClick} />
               <th>חוזה</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {filteredEmployees.map((e) => {
+            {sortedEmployees.map((e) => {
               const employeeContracts = contractsByEmployee[e.id] || [];
               const hasPending = employeeContracts.some((c) => c.status === 'ממתין לחתימה');
               return (
