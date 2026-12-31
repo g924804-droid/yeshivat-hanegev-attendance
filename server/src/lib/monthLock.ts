@@ -14,6 +14,15 @@ export const LOCK_MESSAGE_CONTACT = 'לפתיחה יש לפנות לפנינה �
 /** השעה ב-1 לחודש שבה החודש הקודם ננעל (שעון ישראל). 24 = כל ה-1 לחודש עוד פתוח, ננעל בחצות שבין ה-1 ל-2 (בקשת ההנהלה, 12/2026; קודם היה 11:00) */
 export const LOCK_HOUR = 24;
 
+/**
+ * הארכות חד־פעמיות: חודש → עד איזה יום בחודש הבא הוא עוד פתוח (כולל, עד 12 בלילה בסופו).
+ * דצמבר 2026: ה-1/1 יוצא ביום שישי — פתוח עד מוצאי שבת 2/1 ב-12 בלילה (בקשת ההנהלה).
+ */
+const LOCK_EXTENSIONS: Record<string, number> = { '2026-12': 2 };
+
+/** עד איזה יום בחודש הבא החודש פתוח (ברירת מחדל: ה-1) */
+export const openUntilDay = (month: string) => LOCK_EXTENSIONS[month] || 1;
+
 /** החודש הנוכחי לפי שעון ישראל — YYYY-MM */
 export function currentMonthIL(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).slice(0, 7);
@@ -24,10 +33,10 @@ function lastOpenMonth(): string {
   const now = new Date();
   const [y, m, d] = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }).split('-').map(Number);
   const hour = Number(now.toLocaleString('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hour12: false }));
-  if (d === 1 && hour < LOCK_HOUR) {
-    const prev = new Date(Date.UTC(y, m - 2, 1));
-    return `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, '0')}`;
-  }
+  const prev = new Date(Date.UTC(y, m - 2, 1));
+  const prevMonth = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, '0')}`;
+  const until = openUntilDay(prevMonth);
+  if (d < until || (d === until && hour < LOCK_HOUR)) return prevMonth;
   return `${y}-${String(m).padStart(2, '0')}`;
 }
 
@@ -58,5 +67,5 @@ export async function monthLockError(user: { role?: string | null } | undefined,
   if (canUnlockMonths(user)) return null;
   const month = String(monthOrDate || '').slice(0, 7);
   if (!(await isMonthLockedFor(employeeId, month))) return null;
-  return `חודש ${monthLabel(month)} ננעל בסוף ה-1 לחודש, בשעה 12 בלילה — לא ניתן עוד לשלוח נוכחות וקבלות עבורו. ${LOCK_MESSAGE_CONTACT}.`;
+  return `חודש ${monthLabel(month)} ננעל בסוף ה-${openUntilDay(month)} לחודש, בשעה 12 בלילה — לא ניתן עוד לשלוח נוכחות וקבלות עבורו. ${LOCK_MESSAGE_CONTACT}.`;
 }
