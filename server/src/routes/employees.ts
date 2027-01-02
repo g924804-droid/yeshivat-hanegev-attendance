@@ -119,6 +119,19 @@ router.post('/importFromAirtable', requireAdmin, async (req, res) => {
   }
 });
 
+/** ספר טלפונים — מורות סמינר מאיר הפעילות (מנהלת בלבד: יש כאן ת.ז. וכתובות) */
+router.get('/phoneBook', requireAdmin, async (req, res) => {
+  try {
+    const employees = await prisma.user.findMany({
+      where: { isActive: true, role: 'מורה', department: 'סמינר מאיר' },
+      select: { id: true, name: true, firstName: true, lastName: true, idNumber: true, address: true, city: true, phone: true, employeeStatus: true, workArea: true },
+    });
+    res.json({ employees });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'שגיאה בטעינת ספר הטלפונים' });
+  }
+});
+
 /** בדיקת ת.ז. ישראלית (ספרת ביקורת) */
 function validIsraeliId(raw: string): boolean {
   if (!/^\d{5,9}$/.test(raw)) return false;
@@ -140,9 +153,23 @@ router.put('/updateMyProfile', async (req, res) => {
       idNumber = String(idNumber || '').replace(/\D/g, '');
       if (!validIsraeliId(idNumber)) return res.status(400).json({ error: 'מספר תעודת זהות לא תקין — יש לבדוק שוב (9 ספרות כולל ספרת ביקורת)' });
     }
+    // פרטים לספר הטלפונים — כל שדה שנשלח חייב להיות מלא
+    const contact: Record<string, string> = {};
+    const labels: Record<string, string> = { firstName: 'שם פרטי', lastName: 'שם משפחה', address: 'כתובת מגורים', city: 'עיר' };
+    for (const k of Object.keys(labels)) {
+      if (req.body[k] === undefined) continue;
+      const v = String(req.body[k] || '').trim().slice(0, 120);
+      if (!v) return res.status(400).json({ error: `חסר ${labels[k]}` });
+      contact[k] = v;
+    }
+    if (req.body.phone !== undefined) {
+      const digits = String(req.body.phone || '').replace(/\D/g, '').replace(/^972/, '0');
+      if (!/^05\d{8}$/.test(digits)) return res.status(400).json({ error: 'מספר פלאפון לא תקין — 10 ספרות שמתחילות ב-05' });
+      contact.phone = `${digits.slice(0, 3)}-${digits.slice(3)}`;
+    }
     const employee = await prisma.user.update({
       where: { id: req.user!.id },
-      data: { idNumber, dailyTravelCost, monthlyBusPass },
+      data: { idNumber, dailyTravelCost, monthlyBusPass, ...contact },
     });
     res.json({ success: true, employee });
   } catch (err: any) {

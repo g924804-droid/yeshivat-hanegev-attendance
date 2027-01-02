@@ -30,6 +30,7 @@ import { AttendanceSnapshotPage } from './pages/AttendanceSnapshotPage';
 import { EvaluationsPage } from './pages/EvaluationsPage';
 import { CertificatesPage } from './pages/CertificatesPage';
 import { DeptReportsPage } from './pages/DeptReportsPage';
+import { ContactDetailsPrompt } from './components/ContactDetailsPrompt';
 
 /**
  * זו אפליקציית דף-יחיד (SPA): מעבר בין דפים בתוך האתר לא טוען שום דבר מחדש מהשרת, אז
@@ -102,7 +103,12 @@ function RequireNoPendingContracts({ children }: { children: ReactNode }) {
 
   if (pending === null) return <LoadingProgress />;
   if (pending) return <ContractsPage forced />;
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <ContactDetailsPrompt />
+    </>
+  );
 }
 
 function AdminOnly({ children }: { children: ReactNode }) {

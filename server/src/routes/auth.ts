@@ -135,7 +135,12 @@ router.get('/me', enrichCurrentUser, (req, res) => {
     attendanceSnapshotAccess,
     studentFilesAccess,
     viewDepartment,
-  } = req.user;
+    firstName,
+    lastName,
+    address,
+    city,
+    phone,
+  } = req.user as any;
   res.json({
     id,
     name,
@@ -151,6 +156,11 @@ router.get('/me', enrichCurrentUser, (req, res) => {
     attendanceSnapshotAccess,
     studentFilesAccess,
     viewDepartment,
+    firstName,
+    lastName,
+    address,
+    city,
+    phone,
   });
 });
 

@@ -11,6 +11,7 @@ import { LateCompletionsPanel } from '../components/LateCompletionsPanel';
 import { printMonthlyReport } from '../lib/printReport';
 import { confirmAndDeleteContract } from '../lib/deleteContract';
 import { SortableTh, useTableSort, sortRows, groupLabel } from '../components/SortableTh';
+import { PhoneBookTab } from '../components/PhoneBookTab';
 
 const WORK_AREAS = ['קודש', 'הוראה', 'אדריכלות', 'עיצוב מדיה', 'מזכירות', 'הנהלת חשבונות', 'סולם', 'אחזקה'];
 
@@ -180,11 +181,12 @@ const CONTRACT_STATUS_STYLE: Record<ContractRow['status'], string> = {
   בוטל: 'bg-slate-100 text-slate-500',
 };
 
-const TABS = ['reports', 'employees', 'receipts', 'access', 'sync'] as const;
+const TABS = ['reports', 'employees', 'phones', 'receipts', 'access', 'sync'] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   reports: 'דוחות',
   employees: 'עובדים',
+  phones: 'ספר טלפונים',
   receipts: 'קבלות',
   access: 'סיסמאות והרשאות',
   sync: 'סנכרון',
@@ -215,6 +217,7 @@ export function AdminReports() {
 
       {tab === 'reports' && <ReportsTab />}
       {tab === 'employees' && <EmployeesTab />}
+      {tab === 'phones' && <PhoneBookTab />}
       {tab === 'receipts' && <ReceiptsTab />}
       {tab === 'sync' && <SyncTab />}
       {tab === 'access' && <AccessTab />}

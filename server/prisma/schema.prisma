@@ -59,6 +59,10 @@ model User {
   bankName            String?
   bankBranch          String?
   bankAccountNumber   String?
+  // ספר טלפונים (מורות סמינר מאיר ממלאות בכניסה למערכת) — רק מנהלת רואה
+  address             String? // כתובת מגורים (רחוב ומספר)
+  city                String?
+  phone               String? // מספר פלאפון
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 

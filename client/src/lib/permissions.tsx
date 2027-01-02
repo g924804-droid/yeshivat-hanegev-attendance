@@ -26,6 +26,11 @@ export type CurrentUser = {
   attendanceSnapshotAccess?: boolean;
   studentFilesAccess?: boolean;
   viewDepartment?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  address?: string | null;
+  city?: string | null;
+  phone?: string | null;
 };
 
 type AuthContextValue = {

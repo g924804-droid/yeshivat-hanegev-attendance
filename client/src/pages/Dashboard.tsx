@@ -1,3 +1,4 @@
+import { needsContactDetails } from '../components/ContactDetailsPrompt';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Play, Square, Plus, Trash2, Pencil, FileBarChart, Save, X, Receipt, Paperclip, Upload } from 'lucide-react';
@@ -791,7 +792,8 @@ function IdNumberPrompt() {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  if (!user || (user.idNumber || '').trim()) return null;
+  // מורה בסמינר מאיר ממלאת ת.ז. בחלון הפרטים לספר הטלפונים (ContactDetailsPrompt) — לא פעמיים
+  if (!user || (user.idNumber || '').trim() || needsContactDetails(user)) return null;
   async function save() {
     setError('');
     setSaving(true);
